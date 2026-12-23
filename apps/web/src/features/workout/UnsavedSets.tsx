@@ -1,7 +1,7 @@
 import type { ExerciseSummary, WorkoutView } from '@topgym/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NetworkError } from '../../api';
+import { ApiError, NetworkError } from '../../api';
 import { Button } from '../../components/Button';
 import { MoreIcon, ProblemIcon, UpIcon } from '../../components/icons';
 import { formatSet } from '../../format';
@@ -13,6 +13,10 @@ import { useLogElsewhere, type AddIfNeeded } from './useLogElsewhere';
 
 /** `62.5 kg × 8` never breaks into two lines. */
 const together = (text: string) => text.replaceAll(' ', '\u00a0');
+
+/** Sending it again changes nothing. After a 401 or a 403 it can. */
+const isRefused = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 403].includes(error.status);
 
 interface UnsavedSetsProps {
   /** As the API has it. None while it is not loaded. */
@@ -39,16 +43,27 @@ export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsPr
   // that need a decision are always there.
   const listed = isAlone || isListed ? shown : shown.filter(isStray);
 
+  /** A stray is nowhere in the workout. Of one that was refused, an earlier version can be on the server. */
+  const giveUp = (one: PendingSet) =>
+    isStray(one) ? saving.forget(({ id }) => id === one.set.id) : saving.remove(one.set);
+
   const entry = (pending: PendingSet) => {
     const { set, deleted, state, error } = pending;
     const exercise = exercises.get(set.exerciseId);
     const name = exercise?.nameEn ?? t('editor.unknownExercise');
     const words = { name, done: exercise ? together(formatSet(set, exercise)) : '' };
     const waits = isStray(pending);
+    // In a workout in progress it can be opened among the others.
+    const isStuck = !waits && !onAdd && !deleted && isRefused(error);
+    const retry = (
+      <Button busy={state === 'saving'} onClick={() => saving.retry(set.id)}>
+        {t('unsaved.retry')}
+      </Button>
+    );
     let text = isAlone ? t('unsaved.one', words) : t('unsaved.entry', words);
     if (deleted) text = isAlone ? t('unsaved.oneDeleted', words) : t('unsaved.entryDeleted', words);
     return (
-      <li key={set.id} className={waits ? styles.stray : styles.entry}>
+      <li key={set.id} className={waits || isStuck ? styles.stray : styles.entry}>
         <div className={styles.text}>
           {isAlone && <ProblemIcon />}
           <div>
@@ -59,19 +74,18 @@ export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsPr
             )}
           </div>
         </div>
-        {waits ? (
+        {waits || isStuck ? (
           <div className={styles.choice}>
-            {(onAdd || hasPlace(pending)) && (
+            {isStuck && retry}
+            {waits && (onAdd || hasPlace(pending)) && (
               <Button busy={movingIds.has(set.id)} onClick={() => void logElsewhere(pending)}>
                 {t('unsaved.logTo', { name })}
               </Button>
             )}
-            <Button onClick={() => saving.forget(({ id }) => id === set.id)}>{t('set.delete')}</Button>
+            <Button onClick={() => giveUp(pending)}>{t('set.delete')}</Button>
           </div>
         ) : (
-          <Button busy={state === 'saving'} onClick={() => saving.retry(set.id)}>
-            {t('unsaved.retry')}
-          </Button>
+          retry
         )}
       </li>
     );

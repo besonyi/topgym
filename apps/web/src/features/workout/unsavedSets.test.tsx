@@ -174,6 +174,39 @@ describe('after leaving the workout', () => {
   });
 });
 
+describe('one that is refused for good', () => {
+  const finish = (app: Opened, refusal: unknown) => {
+    app.server.change({ finishedAt: '2026-12-23T18:00:00.000Z' });
+    app.api.set({ [PUT]: refusal });
+  };
+
+  it('can be deleted from a finished workout', async () => {
+    const app = open();
+    await leaveUnsaved(app);
+    finish(app, failure(400, 'validation'));
+    await app.user.click(await screen.findByRole('link', { name: 'Show' }));
+    await app.user.click(await screen.findByRole('button', { name: 'Delete this set' }));
+    await noAlert();
+    expect(stored()).toEqual([]);
+    // An earlier version of it may be there.
+    expect(app.api.calls.filter(({ route }) => route.startsWith('DELETE '))).toHaveLength(1);
+  });
+
+  it.each([
+    ['without a connection', OFFLINE],
+    ['when the API has a problem', failure(500, 'internal')],
+    ['when it is not allowed now', failure(403, 'forbidden')],
+  ])('is not one that failed %s', async (_why, refusal) => {
+    const app = open();
+    await leaveUnsaved(app);
+    finish(app, refusal);
+    await app.user.click(await screen.findByRole('link', { name: 'Show' }));
+    await screen.findByRole('heading', { name: 'This workout is finished' });
+    await waitFor(() => expect(button('Retry')).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Delete this set' })).not.toBeInTheDocument();
+  });
+});
+
 describe('with another tab', () => {
   it('a set that was dealt with there is not sent again, and the workout is loaded', async () => {
     const app = open();
