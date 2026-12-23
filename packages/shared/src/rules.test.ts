@@ -17,6 +17,8 @@ const range = (kg: number | null, repsLow = 8, repsHigh = 12, missCount = 0): Ta
   values: { kind: 'reps', sets: 3, repsLow, repsHigh, weightG: g(kg) },
   missCount,
 });
+/** The same target with a step of 0: progress by reps only. */
+const byReps = (state: TargetState): TargetState => ({ ...state, stepG: 0 });
 /** weight_every_time, 5 × 5 */
 const fives = (kg: number, missCount = 0): TargetState => ({
   rule: 'weight_every_time',
@@ -87,6 +89,13 @@ const rows: Row[] = [
   ['added weight drops to none', pullUp, range(2.5, 5, 8, 2), w(2.5, 4, 4, 4), 'miss', true, { weightG: null }, 0],
   ['hold weight drops to none', plank, holds(30, 2, 2.5), h(2.5, 20, 20, 20), 'miss', true, { weightG: null }, 0],
   ['heavier weighted bodyweight', pullUp, range(2.5, 5, 8), w(5, 8, 8, 8), 'hit', false, { weightG: 7_500 }, 0],
+  // a step of 0: progress by reps only
+  ['step 0, no weight', pullUp, byReps(range(null, 5, 8)), w(null, 8, 8, 8), 'hit', false, { repsLow: 6, repsHigh: 9 }, 0],
+  ['step 0, weight stays', pullUp, byReps(range(10, 5, 8)), w(10, 8, 8, 8), 'hit', false, { repsLow: 6, repsHigh: 9 }, 0],
+  ['step 0 drop, reps', pullUp, byReps(range(null, 8, 12, 2)), w(null, 7, 7, 7), 'miss', true, { repsLow: 7, repsHigh: 10 }, 0],
+  ['step 0 drop, weight to 500 g', pullUp, byReps(range(12.5, 5, 8, 2)), w(12.5, 4, 4, 4), 'miss', true, { weightG: 11_000 }, 0],
+  ['step 0 drop, weight to none', pullUp, byReps(range(0.5, 5, 8, 2)), w(0.5, 4, 4, 4), 'miss', true, { weightG: null }, 0],
+  ['step 0 drop, weighted hold', plank, byReps(holds(30, 2, 10)), h(10, 20, 20, 20), 'miss', true, { weightG: 9_000 }, 0],
   ['first assistance', assisted, range(null), w(20, 12, 12, 12), 'hit', false, { weightG: 17_500 }, 0],
   ['assistance shrinks', assisted, range(20), w(20, 12, 12, 12), 'hit', false, { weightG: 17_500 }, 0],
   ['more assistance is lighter', assisted, range(20), [...w(20, 12, 12), ...w(25, 12)], 'miss', false, {}, 1],

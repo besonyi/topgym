@@ -4,6 +4,7 @@ export type Measure = (typeof MEASURES)[number];
 
 export interface ExerciseFacts {
   measure: Measure;
+  /** On bodyweight_reps, a hit then adds a weight step instead of a rep, unless the step is 0. */
   takesAddedWeight: boolean;
   weightIsAssistance: boolean;
 }

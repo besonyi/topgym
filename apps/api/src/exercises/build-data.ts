@@ -5,7 +5,7 @@ import { z } from 'zod';
 /**
  * Run by hand, only to move to another release of MoveKit's dataset: `pnpm --filter api build-data`.
  * It downloads the list and writes `data/movekit.json`. `data/overlay.json` is kept by hand; this
- * script only says which exercises it lacks.
+ * script only says where the two differ.
  */
 const RELEASE = 'v1.0.20261222';
 const SOURCE = `https://raw.githubusercontent.com/movekit-dev/exercise-database/${RELEASE}/data/exercises.json`;
@@ -58,6 +58,15 @@ ${lines.join(',\n')}
 `;
 }
 
+/** Exercises the overlay lacks, and those it has that are not in the list. */
+export function overlayGaps(slugs: string[], overlay: object): { missing: string[]; unknown: string[] } {
+  const listed = new Set(slugs);
+  return {
+    missing: slugs.filter((slug) => !Object.hasOwn(overlay, slug)),
+    unknown: Object.keys(overlay).filter((slug) => !listed.has(slug)),
+  };
+}
+
 async function buildData(): Promise<void> {
   const response = await fetch(SOURCE);
   if (!response.ok) throw new Error(`${SOURCE} answered ${response.status}`);
@@ -65,10 +74,10 @@ async function buildData(): Promise<void> {
   writeFileSync(dataFile('movekit.json'), text);
 
   const slugs = (JSON.parse(text) as { exercises: Array<{ slug: string }> }).exercises.map(({ slug }) => slug);
-  const overlay = JSON.parse(readFileSync(dataFile('overlay.json'), 'utf8')) as Record<string, unknown>;
-  const missing = slugs.filter((slug) => !Object.hasOwn(overlay, slug));
+  const { missing, unknown } = overlayGaps(slugs, JSON.parse(readFileSync(dataFile('overlay.json'), 'utf8')));
   console.log(`Wrote ${slugs.length} exercises.`);
   if (missing.length > 0) console.log(`Add these to overlay.json: ${missing.join(', ')}`);
+  if (unknown.length > 0) console.log(`In overlay.json but no longer in the list: ${unknown.join(', ')}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await buildData();

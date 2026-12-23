@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { MEASURES, type ExerciseFacts } from '@topgym/shared';
-import { toDataFile } from '../src/exercises/build-data';
+import { overlayGaps, toDataFile } from '../src/exercises/build-data';
 
 const read = (name: string) => readFileSync(new URL(`../data/${name}`, import.meta.url), 'utf8');
 
@@ -51,6 +51,8 @@ describe('overlay', () => {
     ['parralel-bar-dips', { measure: 'bodyweight_reps', takesAddedWeight: true }],
     ['push-up', { measure: 'bodyweight_reps', takesAddedWeight: true }],
     ['wide-push-up', { measure: 'bodyweight_reps', takesAddedWeight: true }],
+    ['incline-push-up', { measure: 'bodyweight_reps', takesAddedWeight: false }], // rarely loaded
+    ['l-sit-pull-up', { measure: 'bodyweight_reps', takesAddedWeight: false }],
     ['band-row', { measure: 'bodyweight_reps', takesAddedWeight: false }],
     ['band-assisted-pull-up', { measure: 'bodyweight_reps', takesAddedWeight: false, weightIsAssistance: false }],
     ['suspension-row', { measure: 'bodyweight_reps', takesAddedWeight: false }],
@@ -103,9 +105,9 @@ describe('overlay', () => {
 describe('building movekit.json', () => {
   const exercise = {
     id: '1',
-    slug: 'front-plank',
-    name: 'Front Plank',
-    aliases: ['Plank'],
+    slug: 'moon-step',
+    name: 'Moon Step',
+    aliases: ['Lunar Step'],
     primaryMuscles: ['Core'],
     secondaryMuscles: [],
     equipment: ['Bodyweight'],
@@ -120,15 +122,15 @@ describe('building movekit.json', () => {
     isUnilateral: false,
   };
   const links = {
-    url: 'https://movekit.com/exercises/front-plank',
-    poster: 'https://previews.movekit.com/exercises/front-plank/poster-thumb.webp',
-    preview: 'https://previews.movekit.com/exercises/front-plank/video.mp4',
+    url: 'https://example.com/exercises/moon-step',
+    poster: 'https://media.example.com/moon-step/poster.webp',
+    preview: 'https://media.example.com/moon-step/video.mp4',
   };
 
   it('drops the links and keeps the rest, one exercise per line', () => {
-    const text = toDataFile({ count: 1, about: 'on previews.movekit.com', exercises: [{ ...exercise, ...links }] });
+    const text = toDataFile({ count: 1, about: 'on media.example.com', exercises: [{ ...exercise, ...links }] });
     expect(JSON.parse(text).exercises).toEqual([exercise]);
-    expect(text).not.toContain('previews.movekit.com');
+    expect(text).not.toContain('example.com');
     expect(text.split('\n').filter((line) => line.includes('"slug"'))).toHaveLength(1);
   });
 
@@ -138,5 +140,12 @@ describe('building movekit.json', () => {
 
   it('refuses a list that is not complete', () => {
     expect(() => toDataFile({ count: 2, exercises: [{ ...exercise, ...links }] })).toThrow(/2/);
+  });
+
+  it('says which exercises the overlay lacks and which it has too many of', () => {
+    expect(overlayGaps(['moon-step', 'sun-step'], { 'sun-step': {}, 'old-step': {} })).toEqual({
+      missing: ['moon-step'],
+      unknown: ['old-step'],
+    });
   });
 });

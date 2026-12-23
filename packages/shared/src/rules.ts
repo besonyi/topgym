@@ -8,6 +8,7 @@ export type TargetValues =
 
 export interface TargetState {
   rule: SetRule;
+  /** 0 on a bodyweight exercise: progress by reps only. weight_reps needs a step above 0. */
   stepG: number;
   values: TargetValues;
   missCount: number;
@@ -30,6 +31,8 @@ export interface RuleResult {
 
 const HOLD_STEP_S = 5;
 const MISSES_BEFORE_DROP = 3;
+/** What a lowered weight is rounded down to when the step is 0. */
+const DROP_STEP_G = 500;
 
 /**
  * Judges one workout's sets of an exercise against its target and returns the
@@ -93,7 +96,7 @@ function advance(values: TargetValues, stepG: number, facts: ExerciseFacts): Tar
   const weightG = values.weightG ?? 0;
   if (facts.weightIsAssistance) {
     if (weightG > 0) return { ...values, weightG: Math.max(0, weightG - stepG) };
-  } else if (facts.measure === 'weight_reps' || facts.takesAddedWeight) {
+  } else if (facts.measure === 'weight_reps' || (facts.takesAddedWeight && stepG > 0)) {
     return { ...values, weightG: weightG + stepG };
   }
   return { ...values, repsLow: values.repsLow + 1, repsHigh: values.repsHigh + 1 };
@@ -105,7 +108,8 @@ function sameValues(a: TargetValues, b: TargetValues): boolean {
 }
 
 /** The easier target after three misses in a row. */
-function drop(values: TargetValues, stepG: number, facts: ExerciseFacts): TargetValues {
+function drop(values: TargetValues, ownStepG: number, facts: ExerciseFacts): TargetValues {
+  const stepG = ownStepG || DROP_STEP_G;
   const weightG = values.weightG ?? 0;
   // Multiply before dividing: 25000 * 1.1 is not exactly 27500.
   if (weightG > 0 && facts.weightIsAssistance) {
