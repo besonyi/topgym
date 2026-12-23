@@ -160,7 +160,7 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
       workout={saved}
       exercises={exercises}
       saving={saving}
-      onAdd={(exerciseId) => changes.add(exerciseId, blocks.length)}
+      onAdd={(exerciseId, isNeeded) => changes.add(exerciseId, blocks.length, isNeeded)}
     />
   );
   const header = (

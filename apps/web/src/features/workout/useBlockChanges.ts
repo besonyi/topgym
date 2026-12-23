@@ -10,6 +10,8 @@ interface Change {
   /** After `/blocks`. */
   path: string;
   body?: AddBlockInput | MoveBlockInput | SwapInput;
+  /** Asked when its turn comes; it is not sent if things have changed so that it need not be. */
+  isNeeded?: () => boolean;
 }
 
 /**
@@ -23,15 +25,16 @@ export function useBlockChanges(workoutId: string, saving: Saving) {
   /** After a failure nobody knows what the workout looks like, so it is loaded before the next try. */
   const isUnsure = useRef(false);
   const change = useMutation({
-    mutationFn: ({ method, path, body }: Change) =>
+    mutationFn: ({ method, path, body, isNeeded }: Change) =>
       saving.run(async () => {
         if (isUnsure.current) await client.query({ ...queries.currentWorkout, staleTime: 0 });
-        isUnsure.current = true;
-        const changed = await api<WorkoutView>(method, `/api/workouts/${workoutId}/blocks${path}`, body);
         isUnsure.current = false;
-        return changed;
+        if (isNeeded && !isNeeded()) return;
+        isUnsure.current = true;
+        // Stored before the next one has its turn, which may ask whether it is still needed.
+        storeWorkout(client, await api<WorkoutView>(method, `/api/workouts/${workoutId}/blocks${path}`, body));
+        isUnsure.current = false;
       }),
-    onSuccess: (changed) => storeWorkout(client, changed),
     onError: () => void client.invalidateQueries({ queryKey: queryKeys.currentWorkout }),
   });
   const send = (input: Change): Promise<boolean> =>
@@ -44,11 +47,11 @@ export function useBlockChanges(workoutId: string, saving: Saving) {
     isPending: change.isPending,
     error: change.error,
     reset: change.reset,
-    /** Gives the id of the new block. */
-    add: async (exerciseId: string, position: number): Promise<string | undefined> => {
+    /** Gives the id of the new block. With `isNeeded` there may be none, so look for the exercise then. */
+    add: async (exerciseId: string, position: number, isNeeded?: () => boolean): Promise<string | undefined> => {
       const id = newIds.get(exerciseId) ?? crypto.randomUUID();
       newIds.set(exerciseId, id);
-      if (!(await send({ method: 'POST', path: '', body: { id, exerciseId, position } }))) return undefined;
+      if (!(await send({ method: 'POST', path: '', body: { id, exerciseId, position }, isNeeded }))) return undefined;
       newIds.delete(exerciseId);
       return id;
     },

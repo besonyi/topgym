@@ -6,10 +6,10 @@ import { Button } from '../../components/Button';
 import { MoreIcon, ProblemIcon, UpIcon } from '../../components/icons';
 import { formatSet } from '../../format';
 import { errorText } from '../../i18n/errorText';
-import { strayOf, withPending, type PendingSet } from './pendingSets';
+import { strayOf, type PendingSet } from './pendingSets';
 import type { Saving } from './personSets';
-import { nextPosition } from './progress';
 import styles from './UnsavedSets.module.css';
+import { useLogElsewhere, type AddIfNeeded } from './useLogElsewhere';
 
 /** `62.5 kg × 8` never breaks into two lines. */
 const together = (text: string) => text.replaceAll(' ', '\u00a0');
@@ -19,28 +19,17 @@ interface UnsavedSetsProps {
   workout?: Pick<WorkoutView, 'blocks'>;
   exercises: Map<string, ExerciseSummary>;
   saving: Saving;
-  /** Adds an exercise and gives the id of its block. None once the workout is finished. */
-  onAdd?: (exerciseId: string) => Promise<string | undefined>;
+  /** None once the workout is finished. */
+  onAdd?: AddIfNeeded;
 }
 
 /** Every set that could not be saved, whichever exercise it is of, and what can be done about it. */
 export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsProps) {
   const { t } = useTranslation();
   const [isListed, setIsListed] = useState(false);
-  /** The set that is being logged to its exercise at another place. */
-  const [movingId, setMovingId] = useState<string>();
+  const { movingIds, logElsewhere } = useLogElsewhere(saving, onAdd);
   const isStray = (one: PendingSet) => workout !== undefined && strayOf(workout, one);
-  const placeOf = (one: PendingSet) => {
-    const blocks = workout ? withPending(workout, saving.pending).blocks : [];
-    return blocks.find(({ exerciseId }) => exerciseId === one.set.exerciseId);
-  };
-  const logElsewhere = async (one: PendingSet) => {
-    const other = placeOf(one);
-    setMovingId(one.set.id);
-    const blockId = other?.id ?? (await onAdd?.(one.set.exerciseId));
-    setMovingId(undefined);
-    if (blockId) saving.save({ ...one.set, blockId, position: other ? nextPosition(other) : 0 });
-  };
+  const hasPlace = ({ set }: PendingSet) => workout?.blocks.some(({ exerciseId }) => exerciseId === set.exerciseId);
   // One that is tried again stays, so that nothing jumps away under the finger.
   const shown = saving.pending.filter((one) => one.error !== undefined || isStray(one));
   if (shown.length === 0) return null;
@@ -72,8 +61,8 @@ export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsPr
         </div>
         {waits ? (
           <div className={styles.choice}>
-            {(onAdd || placeOf(pending)) && (
-              <Button busy={movingId === set.id} onClick={() => void logElsewhere(pending)}>
+            {(onAdd || hasPlace(pending)) && (
+              <Button busy={movingIds.has(set.id)} onClick={() => void logElsewhere(pending)}>
                 {t('unsaved.logTo', { name })}
               </Button>
             )}

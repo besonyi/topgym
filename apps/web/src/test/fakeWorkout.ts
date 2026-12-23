@@ -38,6 +38,8 @@ export function fakeWorkout(initial: WorkoutView) {
       blocks((all) => all.map((block) => ({ ...block, sets: block.sets.filter(({ id }) => id !== idOf(route)) }))),
     [`POST ${own}/blocks`]: (body: unknown) => {
       const { id, exerciseId, position } = body as AddBlockInput;
+      // Adding it again is harmless. The same exercise with another id is a second one.
+      if (now.blocks.some((block) => block.id === id)) return now;
       return blocks((all) => all.toSpliced(position, 0, workoutBlock(exerciseId, null, { id })));
     },
     [`PATCH ${own}/blocks/*`]: (body: unknown, route: string) =>

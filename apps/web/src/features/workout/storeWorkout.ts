@@ -14,6 +14,12 @@ export function storeWorkout(client: QueryClient, workout: WorkoutView): void {
   forgetCurrent(client, workout.id);
 }
 
+/** A workout as the API last answered with it, in progress or finished. */
+export function knownWorkout(client: QueryClient, workoutId: string): WorkoutView | undefined {
+  const current = client.getQueryData<WorkoutView | null>(queryKeys.currentWorkout);
+  return current?.id === workoutId ? current : client.getQueryData<WorkoutView>(queryKeys.workout(workoutId));
+}
+
 /** This workout is no longer in progress. Another one may be, on another phone. */
 export function forgetCurrent(client: QueryClient, workoutId: string): void {
   const current = client.getQueryData<WorkoutView | null>(queryKeys.currentWorkout);

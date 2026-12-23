@@ -492,6 +492,94 @@ describe('an exercise that changed on another phone', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
+  describe('while it is added again', () => {
+    const ADD = 'POST /api/workouts/workout-1/blocks';
+    const LOG = 'Log it to Barbell Bench Press';
+    /** Sets that wait because their exercise is gone, and an answer to adding it that is still to come. */
+    const openWaiting = async (count: number) => {
+      const app = open(undefined, { [PUT]: OFFLINE });
+      await showing('Barbell Bench Press');
+      for (let logged = 0; logged < count; logged++) await log(app.user);
+      await screen.findByRole('alert');
+      swapElsewhere(app);
+      const adding = lateAnswer();
+      app.api.set({ [PUT]: app.server.routes[PUT], [ADD]: adding.route });
+      await act(() => app.client.invalidateQueries({ queryKey: ['workouts'] }));
+      expect(await screen.findAllByRole('button', { name: LOG })).toHaveLength(count);
+      const add = async () => {
+        const answer = app.server.routes[ADD](app.api.lastBody(ADD), ADD);
+        app.api.set({ [ADD]: app.server.routes[ADD] });
+        await adding.arrive(answer);
+      };
+      const moved = () => puts(app.api).filter(({ blockId }) => blockId !== 'today-barbell-bench-press');
+      return { ...app, add, moved };
+    };
+    const added = ({ server }: Pick<Opened, 'server'>) =>
+      server.now.blocks.filter(({ exerciseId }) => exerciseId === 'barbell-bench-press');
+
+    it.each<[string, (app: Opened) => Promise<void>]>([
+      ['deleted', async ({ user }) => user.click(button('Delete this set'))],
+      [
+        'discarded with the workout',
+        async ({ user }) => {
+          await user.click(button(/^Exercise 1 of/));
+          await user.click(within(sheet()).getByRole('button', { name: 'Discard workout' }));
+          await user.click(within(sheet()).getByRole('button', { name: 'Discard workout' }));
+        },
+      ],
+      [
+        'given up by signing out',
+        async ({ user }) => {
+          await user.click(screen.getByRole('link', { name: 'Home' }));
+          await user.click(await screen.findByRole('link', { name: 'Settings' }));
+          await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+          await user.click(within(sheet()).getByRole('button', { name: 'Sign out' }));
+          await screen.findByLabelText('Username');
+        },
+      ],
+    ])('a set is not saved once it was %s', async (_how, giveUp) => {
+      const app = await openWaiting(1);
+      app.api.set({ 'DELETE /api/workouts/workout-1': NO_CONTENT, 'POST /api/auth/sign-out': NO_CONTENT });
+      await app.user.click(button(LOG));
+      await waitFor(() => expect(app.api.count(ADD)).toBe(1));
+      await giveUp(app);
+      await app.add();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(app.moved()).toEqual([]);
+    });
+
+    it('two sets are both on their way, and both land in the one exercise, one after the other', async () => {
+      const app = await openWaiting(2);
+      const [first, second] = screen.getAllByRole('button', { name: LOG });
+      await app.user.click(first);
+      await app.user.click(second);
+      expect(first).toHaveAttribute('aria-busy', 'true');
+      expect(second).toHaveAttribute('aria-busy', 'true');
+      await app.add();
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(app.moved()).toHaveLength(2);
+      expect(added(app)).toHaveLength(1);
+      expect(added(app)[0].sets.map(({ position }) => position)).toEqual([0, 1]);
+    });
+
+    it('it is not added twice when someone left the screen meanwhile and taps again', async () => {
+      const app = await openWaiting(2);
+      await app.user.click(screen.getAllByRole('button', { name: LOG })[0]);
+      await app.user.click(screen.getByRole('link', { name: 'Home' }));
+      await app.user.click(await screen.findByRole('link', { name: 'Continue workout' }));
+      const again = await screen.findAllByRole('button', { name: LOG });
+      await app.user.click(again[0]);
+      await app.user.click(again[1]);
+      await app.add();
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(app.moved()).toHaveLength(2);
+      expect(added(app)).toHaveLength(1);
+      expect(added(app)[0].sets.map(({ position }) => position)).toEqual([0, 1]);
+    });
+  });
+
   const correct = async (user: User) => {
     await user.click(button(/^Set 1: 60 kg × 10/));
     await user.click(within(sheet()).getByRole('button', { name: 'More: Weight, kg' }));

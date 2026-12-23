@@ -58,11 +58,10 @@ export function useEndWorkout(workoutId: string, saving: Saving) {
           // Gone already, perhaps by a try whose answer was lost.
           if (!hasCode(error, 'not_found')) throw error;
         }
+        // Before the queue goes on: a set logged meanwhile has nowhere to go.
+        saving.forget(() => true);
       }),
-    onSuccess: () => {
-      saving.forget(() => true);
-      leave('/');
-    },
+    onSuccess: () => leave('/'),
     onError,
   });
   return { finish, discard };

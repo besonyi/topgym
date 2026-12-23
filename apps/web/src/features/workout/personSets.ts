@@ -131,8 +131,11 @@ export function usePendingSets(workoutId: string) {
   useEffect(() => sets.retryAll(), [sets]);
 
   return {
+    workoutId,
     pending,
     states,
+    /** What is pending at this moment, for something that took a while. */
+    now: () => sets.read().pending,
     save: (set: LoggedSet) => sets.save(set),
     remove: (set: LoggedSet) => sets.remove(set),
     retry: (id: string) => sets.retry(id),
