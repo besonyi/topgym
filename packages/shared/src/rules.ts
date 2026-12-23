@@ -55,15 +55,13 @@ export function applyResult(state: TargetState, sets: SetResult[], facts: Exerci
 
   if (outcome === 'miss') {
     const missCount = state.missCount + 1;
-    const dropped = missCount >= MISSES_BEFORE_DROP;
+    const eased = missCount >= MISSES_BEFORE_DROP ? drop(current, state.stepG, facts) : current;
+    // A target that cannot get any easier keeps counting, and is tried again next miss.
+    const dropped = !sameValues(eased, current);
     return {
       outcome,
       dropped,
-      next: {
-        ...state,
-        values: dropped ? drop(current, state.stepG, facts) : current,
-        missCount: dropped ? 0 : missCount,
-      },
+      next: { ...state, values: eased, missCount: dropped ? 0 : missCount },
     };
   }
 
@@ -101,6 +99,11 @@ function advance(values: TargetValues, stepG: number, facts: ExerciseFacts): Tar
   return { ...values, repsLow: values.repsLow + 1, repsHigh: values.repsHigh + 1 };
 }
 
+function sameValues(a: TargetValues, b: TargetValues): boolean {
+  if (a.kind === 'hold') return b.kind === 'hold' && a.weightG === b.weightG && a.seconds === b.seconds;
+  return b.kind === 'reps' && a.weightG === b.weightG && a.repsLow === b.repsLow && a.repsHigh === b.repsHigh;
+}
+
 /** The easier target after three misses in a row. */
 function drop(values: TargetValues, stepG: number, facts: ExerciseFacts): TargetValues {
   const weightG = values.weightG ?? 0;
@@ -110,8 +113,12 @@ function drop(values: TargetValues, stepG: number, facts: ExerciseFacts): Target
   }
   if (weightG > 0) {
     const lowered = Math.floor((weightG * 9) / (10 * stepG)) * stepG;
-    // At least one step, but never above where the target already was.
-    return { ...values, weightG: Math.max(lowered, Math.min(stepG, weightG)) };
+    if (facts.measure === 'weight_reps') {
+      // At least one step, but never above where the target already was.
+      return { ...values, weightG: Math.max(lowered, Math.min(stepG, weightG)) };
+    }
+    // Added weight can come off altogether.
+    return { ...values, weightG: lowered === 0 ? null : lowered };
   }
   const less = (n: number) => Math.max(1, Math.floor((n * 9) / 10));
   return values.kind === 'hold'
