@@ -28,6 +28,35 @@ cd /data/apps/topgym
 Needs Docker Engine 25 and Compose 2.20.2 or newer (for `start_interval`), and Tailscale with HTTPS
 certificates turned on. `docker version` and `docker compose version` say what is there.
 
+## With TriCore
+
+On a server with TriCore, it takes the place of the script and of the folder `/data/apps/topgym`. TriCore
+builds `compose.yaml` in the root of the repository, as the Compose project `tricore-topgym`.
+
+1. Make the folder for the backups: `mkdir -p /data/apps/topgym-backups && chmod 700 /data/apps/topgym-backups`
+2. Projects, New project, this repository, without deploying it yet.
+3. Under Variables, fill in `WEB_ORIGIN` and `POSTGRES_PASSWORD` (secret), as `.env.example` explains.
+4. Deploy. Then make your account and the HTTPS address as under Install.
+
+Leave automatic updates off, and make a backup before each update. `http://topgym.lab` only leads to the
+address in `WEB_ORIGIN`. For the commands below, use the containers directly:
+
+```sh
+docker exec tricore-topgym-backup-1 backup.sh now
+docker exec -it tricore-topgym-api-1 node dist/bin/create-admin.js <username>
+docker exec -it tricore-topgym-api-1 node dist/bin/reset-password.js <username>
+```
+```sh
+docker stop tricore-topgym-api-1
+docker exec tricore-topgym-backup-1 restore.sh topgym-<date>-<time>.dump --replace-all-data
+```
+After a restore, choose Start in TriCore. To go back to an older version, choose Roll back there; if the
+update changed the database (see the two `diff` commands under Go back), first restore the backup made
+before it, as here, and choose Roll back instead of Start.
+Deleting the project in TriCore keeps the volume `tricore-topgym_db` with the database, and the backups.
+
+**The rest of this page is for a server without TriCore.**
+
 ## Send a version to the server
 
 On the development machine, in the repository, with your own name for `<server>`:

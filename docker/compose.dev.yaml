@@ -1,4 +1,4 @@
-# Development database only. The deployment on the server has its own file in deploy/.
+# Development database only, by way of `pnpm db:up`. For a server there is deploy/home/.
 name: topgym-dev
 services:
   postgres:
@@ -13,7 +13,7 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - topgym-pgdata:/var/lib/postgresql/data
-      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "psql -h 127.0.0.1 -U topgym -d topgym_test -c 'select 1'"]
       interval: 2s

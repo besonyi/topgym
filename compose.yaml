@@ -1,0 +1,5 @@
+# What TriCore runs for this project: the same four containers as deploy/home/compose.yaml.
+# Not for development: that is docker/compose.dev.yaml, by way of `pnpm db:up`.
+include:
+  - path: deploy/home/compose.yaml
+    env_file: deploy/home/tricore.env

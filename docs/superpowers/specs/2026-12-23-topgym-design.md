@@ -192,7 +192,7 @@ See [ADR 0002](../../adr/0002-own-3d-loops.md) for the reasoning and the limits 
 - An admin changes their own password only by giving the old one. For an admin who lost it, a command on the server sets a temporary one **(added)**.
 - Every request for training data is limited to the signed-in person. The owner's admin pages cover accounts and loop approval, and never show another person's training.
 - TopGYM is never exposed to the public internet.
-- **HTTPS:** Tailscale Serve provides it on the server's `ts.net` address. It is required, because browsers keep the screen awake only on secure pages. The `.lab` addresses use plain HTTP and won't do. Enabling it publishes the server's machine name in a public certificate log.
+- **HTTPS:** Tailscale Serve provides it on the server's `ts.net` address. It is required, because browsers keep the screen awake only on secure pages. The `.lab` addresses use plain HTTP and won't do; `topgym.lab` only leads to the HTTPS address **(added)**. Enabling it publishes the server's machine name in a public certificate log.
 - **Friends:** each friend installs Tailscale with their own account and accepts an invitation to `home`.
 - **Before the first friend joins:** a Tailscale access rule must limit shared users to TopGYM's port. Without it, they could also reach the other services on `home`.
 

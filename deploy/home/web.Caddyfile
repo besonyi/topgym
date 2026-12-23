@@ -27,6 +27,10 @@
 		# for other services that use plain HTTP.
 	}
 
+	# TriCore gives every project such an address, without HTTPS. Signing in does not work there.
+	@lab host *.lab
+	redir @lab {$WEB_ORIGIN}{uri}
+
 	root /srv
 
 	# The names of the built files change with their contents. Everything else is asked for every

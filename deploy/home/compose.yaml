@@ -1,5 +1,6 @@
 # TopGYM on a server of your own. README.md says how to install, update, back up and restore it.
-# Always run through the script topgym beside this file: it says which .env and which RELEASE.
+# Run through the script topgym beside this file, which says which .env and which RELEASE, or by TriCore,
+# through compose.yaml in the root.
 name: topgym
 
 x-service: &service
@@ -79,6 +80,8 @@ services:
       context: ../..
       dockerfile: deploy/home/Dockerfile
       target: web
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN:?fill it in in .env, as README.md says}
     # Only for this machine; Tailscale Serve makes it an HTTPS address for the tailnet.
     ports:
       - "127.0.0.1:${WEB_PORT:-8096}:8080"
