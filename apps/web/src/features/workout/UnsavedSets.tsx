@@ -101,7 +101,6 @@ export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsPr
         </div>
       )}
       {listed.length > 0 && <ul>{listed.map(entry)}</ul>}
-      <p className={styles.why}>{t('unsaved.closing')}</p>
     </section>
   );
 }

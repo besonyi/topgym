@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SetInput, WorkoutView } from '@topgym/shared';
 import { failure, fakeApi, lateAnswer, NO_CONTENT, OFFLINE, SIGNED_OUT } from '../../test/fakeApi';
 import { fakeWorkout } from '../../test/fakeWorkout';
@@ -25,17 +25,16 @@ function open(more = {}, path = '/workout', first: Partial<WorkoutView> = { bloc
 }
 type Opened = ReturnType<typeof open>;
 
-const LOSES = 'Closing the app loses what is not saved.';
+/** The phone closes the app, and someone opens it again. */
+const openAgain = (path = '/') => {
+  cleanup();
+  return renderApp(path);
+};
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const sheet = () => screen.getByRole('dialog');
 const puts = ({ api }: Pick<Opened, 'api'>) =>
   api.calls.filter(({ route }) => route.startsWith('PUT ')).map(({ body }) => body as SetInput);
-/** Whether the browser asks before it closes the app. */
-const asksToClose = () => {
-  const event = new Event('beforeunload', { cancelable: true });
-  fireEvent(window, event);
-  return event.defaultPrevented;
-};
+const stored = () => Object.keys(localStorage);
 async function log({ user }: Pick<Opened, 'user'>) {
   await screen.findByRole('heading', { level: 2, name: 'Barbell Bench Press' });
   vi.advanceTimersByTime(2000);
@@ -72,7 +71,6 @@ describe('after leaving the workout', () => {
     const app = open();
     await leaveUnsaved(app);
     expect(await screen.findByRole('alert')).toHaveTextContent('1 set is not saved');
-    expect(screen.getByText(LOSES)).toBeVisible();
     expect(screen.queryByText('No sets logged yet')).not.toBeInTheDocument();
     await app.user.click(screen.getByRole('link', { name: 'Show' }));
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
@@ -90,7 +88,7 @@ describe('after leaving the workout', () => {
     happens();
     await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(asksToClose()).toBe(false);
+    expect(stored()).toEqual([]);
   });
 
   it('a workout finished elsewhere still gets them, without ending the one in progress', async () => {
@@ -113,13 +111,14 @@ describe('after leaving the workout', () => {
     app.api.set({ [PUT]: app.server.routes[PUT] });
     fireEvent(window, new Event('online'));
     await waitFor(() => expect(puts(app)).toHaveLength(2));
-    const { user } = app;
+    cleanup();
+    const { user } = renderApp('/');
     await user.click(await screen.findByRole('link', { name: 'Show' }));
     await screen.findByRole('heading', { name: 'This workout is finished' });
     // It cannot be added there any more.
     expect(screen.queryByRole('button', { name: /^Log it to/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Delete this set' }));
-    expect(asksToClose()).toBe(false);
+    expect(stored()).toEqual([]);
     await user.click(screen.getByRole('link', { name: 'Go to Home' }));
     await screen.findByRole('navigation');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -140,7 +139,7 @@ describe('after leaving the workout', () => {
     expect(log).toBeVisible();
     await app.user.click(log);
     await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
-    await waitFor(() => expect(asksToClose()).toBe(false));
+    await waitFor(() => expect(stored()).toEqual([]));
   });
 
   it('one of a discarded workout stays until it is deleted', async () => {
@@ -152,7 +151,7 @@ describe('after leaving the workout', () => {
     await screen.findByRole('heading', { name: 'This workout is gone' });
     await app.user.click(await screen.findByRole('button', { name: 'Delete this set' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(asksToClose()).toBe(false);
+    expect(stored()).toEqual([]);
   });
 });
 
@@ -180,11 +179,11 @@ describe('signing out', () => {
     expect(sheet()).toHaveTextContent('1 set is not saved yet. It is lost when you sign out.');
     await app.user.click(within(sheet()).getByRole('button', { name: 'Stay signed in' }));
     expect(app.api.count(OUT)).toBe(0);
-    expect(asksToClose()).toBe(true);
+    expect(stored()).toHaveLength(1);
     await app.user.click(button('Sign out'));
     await app.user.click(within(sheet()).getByRole('button', { name: 'Sign out' }));
     await screen.findByLabelText('Username');
-    expect(asksToClose()).toBe(false);
+    expect(stored()).toEqual([]);
     await signIn(app, MARA);
     await screen.findByRole('navigation');
     expect(puts(app)).toHaveLength(1);
@@ -196,77 +195,98 @@ describe('signing out', () => {
     await toSettings(app);
     await app.user.click(within(sheet()).getByRole('button', { name: 'Sign out' }));
     expect(await within(sheet()).findByRole('alert')).toHaveTextContent('No connection');
-    expect(asksToClose()).toBe(true);
+    expect(stored()).toHaveLength(1);
   });
 
   it('asks as well where a new password has to be chosen first', async () => {
     const app = open({ [OUT]: NO_CONTENT });
     await leaveUnsaved(app);
     app.api.set({ 'GET /api/me': { ...MARA, mustChangePassword: true } });
-    await act(() => app.client.invalidateQueries({ queryKey: ['me'] }));
+    openAgain();
     await app.user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(sheet()).toHaveTextContent('1 set is not saved yet');
   });
 });
 
-describe('when the sign-in ended on another screen', () => {
-  const endSignIn = async (app: Opened) => {
-    await leaveUnsaved(app);
-    app.api.set({ 'GET /api/me': SIGNED_OUT, [PUT]: app.server.routes[PUT] });
-    // Never settles: the sign-in it belongs to has ended.
-    void app.client.invalidateQueries({ queryKey: ['me'] });
-    await screen.findByLabelText('Username');
-    expect(asksToClose()).toBe(true);
-  };
+describe('after the phone closed the app', () => {
+  it('a set that was on its way is sent again, with the same id', async () => {
+    const app = open({ [PUT]: lateAnswer().route });
+    await log(app);
+    await waitFor(() => expect(puts(app)).toHaveLength(1));
+    app.api.set({ [PUT]: app.server.routes[PUT] });
+    openAgain();
+    await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
+    const [first, second] = app.api.calls.filter(({ route }) => route.startsWith('PUT '));
+    expect(second).toEqual(first);
+    await waitFor(() => expect(stored()).toEqual([]));
+  });
 
-  it('sets wait for the same person', async () => {
+  it('is stored before it is sent', async () => {
+    const before: number[] = [];
     const app = open();
-    await endSignIn(app);
+    app.api.set({ [PUT]: () => (before.push(stored().length), OFFLINE) });
+    await log(app);
+    await waitFor(() => expect(before).toEqual([1]));
+  });
+
+  it('a set that still fails is shown on Home and in the workout', async () => {
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    const { user } = openAgain();
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 set is not saved');
+    await user.click(await screen.findByRole('link', { name: 'Continue workout' }));
+    expect(await screen.findByText('Set 2 of 3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
+
+  it('waits for the same person to sign in again', async () => {
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    await waitFor(() => expect(puts(app)).toHaveLength(1));
+    app.api.set({ 'GET /api/me': SIGNED_OUT, [PUT]: app.server.routes[PUT] });
+    const { user } = openAgain();
+    await screen.findByLabelText('Username');
     expect(puts(app)).toHaveLength(1);
-    await signIn(app, MARA);
+    await signIn({ ...app, user }, MARA);
     await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
   });
 
-  it('sets are gone for good as soon as someone else signs in', async () => {
-    const app = open();
-    await endSignIn(app);
-    await signIn(app, IVO);
+  it('is gone for good as soon as someone else signs in', async () => {
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    await waitFor(() => expect(stored()).toHaveLength(1));
+    app.api.set({ 'GET /api/me': SIGNED_OUT });
+    const { user } = openAgain();
+    await signIn({ ...app, user }, IVO);
     await screen.findByRole('navigation');
-    expect(asksToClose()).toBe(false);
+    expect(stored()).toEqual([]);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(puts(app)).toHaveLength(1);
+  });
+
+  it('starts as always with broken content', async () => {
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    await waitFor(() => expect(stored()).toHaveLength(1));
+    localStorage.setItem(stored()[0], '{"set":');
+    openAgain();
+    expect(await screen.findByRole('link', { name: 'Continue workout' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(puts(app)).toHaveLength(1);
   });
 });
 
-describe('closing the app', () => {
-  it('is asked about from the moment a set is logged until it is saved', async () => {
-    const late = lateAnswer();
-    const app = open({ [PUT]: late.route });
-    await screen.findByRole('heading', { level: 2, name: 'Barbell Bench Press' });
-    expect(asksToClose()).toBe(false);
-    await log(app);
-    expect(asksToClose()).toBe(true);
-    await waitFor(() => expect(puts(app)).toHaveLength(1));
-    const { body, route } = app.api.calls.find((call) => call.route.startsWith('PUT '))!;
-    await late.arrive(app.server.routes[PUT](body, route));
-    await waitFor(() => expect(asksToClose()).toBe(false));
-  });
-
-  it('loses the sets that are not saved, and the workout says so', async () => {
-    const app = open({ [PUT]: OFFLINE });
-    await log(app);
-    await screen.findByRole('button', { name: 'Retry' });
-    expect(screen.getByText(LOSES)).toBeVisible();
-    await log(app);
-    await screen.findByRole('button', { name: 'Show each set' });
-    expect(screen.getByText(LOSES)).toBeVisible();
-  });
-});
-
-it('writes nothing to localStorage when a set fails', async () => {
-  const write = vi.spyOn(Storage.prototype, 'setItem');
-  const app = open();
-  await leaveUnsaved(app);
-  expect(write).not.toHaveBeenCalled();
-  expect(localStorage).toHaveLength(0);
+it('saves as before when the storage throws', async () => {
+  for (const name of ['getItem', 'setItem', 'removeItem', 'key'] as const) {
+    vi.spyOn(Storage.prototype, name).mockImplementation(() => {
+      throw new DOMException('no', 'SecurityError');
+    });
+  }
+  const app = open({ [PUT]: OFFLINE });
+  await log(app);
+  await screen.findByRole('button', { name: 'Retry' });
+  app.api.set({ [PUT]: app.server.routes[PUT] });
+  await app.user.click(button('Retry'));
+  await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
+  expect(screen.queryByText(/error|wrong/i)).not.toBeInTheDocument();
 });

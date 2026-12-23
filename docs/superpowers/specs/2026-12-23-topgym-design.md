@@ -60,7 +60,7 @@ A phone-first web app that the owner and a few friends use to plan, do and revie
 
 ### 4.3 Saving
 
-Each set is sent as it is logged. If that fails, the set stays on screen marked as not saved, with a retry. Every set carries an ID made on the phone, so a retry can never save it twice. Unsaved sets, and unsaved changes to a program, survive signing in again as the same person, but not closing the app ([ADR 0001](../../adr/0001-online-only.md)). A set for an exercise that was swapped on another phone stays unsaved on screen until you decide what to do with it **(added)**. A circuit's clock runs on the phone and needs a connection only to save the score.
+Each set is sent as it is logged. If that fails, the set stays on screen marked as not saved, with a retry. Every set carries an ID made on the phone, so a retry can never save it twice. Unsaved sets are kept on the phone until they are saved, also when the app is closed, and are sent when it is opened again. Signing out, or signing in as someone else, removes them from the phone. Unsaved changes to a program survive signing in again as the same person, but not closing the app ([ADR 0001](../../adr/0001-online-only.md)). A set for an exercise that was swapped on another phone stays unsaved on screen until you decide what to do with it **(added)**. A circuit's clock runs on the phone and needs a connection only to save the score.
 
 ### 4.4 Look
 

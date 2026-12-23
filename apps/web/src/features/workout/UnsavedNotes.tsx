@@ -15,17 +15,14 @@ export function UnsavedNotes() {
   return failed
     .filter(({ count }) => count > 0)
     .map(({ workoutId, count }) => (
-      <section key={workoutId} className={styles.unsaved}>
-        <div className={styles.entry}>
-          <div className={styles.text}>
-            <ProblemIcon />
-            <p role="alert">{t('unsaved.count', { count })}</p>
-          </div>
-          <ButtonLink to={`/workout/${workoutId}`} className={styles.show}>
-            {t('unsaved.show')}
-          </ButtonLink>
+      <section key={workoutId} className={`${styles.unsaved} ${styles.entry}`}>
+        <div className={styles.text}>
+          <ProblemIcon />
+          <p role="alert">{t('unsaved.count', { count })}</p>
         </div>
-        <p className={styles.why}>{t('unsaved.closing')}</p>
+        <ButtonLink to={`/workout/${workoutId}`} className={styles.show}>
+          {t('unsaved.show')}
+        </ButtonLink>
       </section>
     ));
 }

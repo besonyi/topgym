@@ -114,7 +114,6 @@ test('a new person plans and does a workout, and the targets rise', async ({ pag
       const saved = page.getByRole('button', { name: 'Set 2: 60 kg × 12. Change', exact: true });
       await expect(saved).toBeVisible({ timeout: 1000 });
     }).toPass();
-    await expect(page.getByText('Closing the app loses what is not saved.')).toBeHidden();
     const { body } = await get(page, '/api/workouts/current');
     expect(body.blocks[0].sets).toHaveLength(2);
   });
@@ -124,8 +123,30 @@ test('a new person plans and does a workout, and the targets rise', async ({ pag
     await expect(exercise(page, BENCH)).toBeVisible();
     await expect(loggedSets(page)).toHaveCount(2);
     await expect(page.getByText('Set 3 of 3')).toBeVisible();
-    await logSet(page, 12);
+  });
+
+  await test.step('keeps a set that is not saved when the app is closed, and saves it later', async () => {
+    const notSaved = page.getByRole('alert').filter({ hasText: `Not saved: ${BENCH}, 60 kg × 12` });
+    await page.route('**/api/workouts/*/sets/*', (route) => route.abort());
+    await page.getByLabel('Reps', { exact: true }).fill('12');
+    await tapMain(page, 'Log set');
+    await expect(notSaved).toBeVisible();
+    await page.reload();
+    await expect(notSaved).toBeVisible();
+    expect((await get(page, '/api/workouts/current')).body.blocks[0].sets).toHaveLength(2);
+
+    // Opened again with a connection, it saves the set by itself.
+    await page.unroute('**/api/workouts/*/sets/*');
+    await page.reload();
     await expect(exercise(page, PULL_UPS)).toBeVisible();
+    await expect(notSaved).toBeHidden();
+    await expect
+      .poll(async () => (await get(page, '/api/workouts/current')).body.blocks[0].sets.length)
+      .toBe(3);
+    expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  });
+
+  await test.step('does the next exercise', async () => {
     await logSet(page, 8);
     await logSet(page, 8);
   });
