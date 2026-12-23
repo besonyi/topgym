@@ -107,8 +107,13 @@ test('a new person plans and does a workout, and the targets rise', async ({ pag
     expect(stored).toBeGreaterThan(0);
 
     await page.unroute('**/api/workouts/*/sets/*');
-    await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.getByRole('button', { name: 'Set 2: 60 kg × 12. Change', exact: true })).toBeVisible();
+    // The app also tries again by itself, and then there may be nothing left to tap.
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(async () => {
+      if (await retry.isVisible()) await retry.click({ timeout: 1000 });
+      const saved = page.getByRole('button', { name: 'Set 2: 60 kg × 12. Change', exact: true });
+      await expect(saved).toBeVisible({ timeout: 1000 });
+    }).toPass();
     await expect(page.getByText('Closing the app loses what is not saved.')).toBeHidden();
     const { body } = await get(page, '/api/workouts/current');
     expect(body.blocks[0].sets).toHaveLength(2);
