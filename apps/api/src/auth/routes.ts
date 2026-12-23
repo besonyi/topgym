@@ -16,7 +16,12 @@ const WRONG_CURRENT_PASSWORDS_PER_PERSON = 5;
 /** Checked when there is no such person, so that answer takes as long as a wrong password. */
 const DUMMY_HASH = '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
-export function registerAuthRoutes(app: FastifyInstance): void {
+export interface SignInLimits {
+  /** Forgets the failed sign-ins counted against a username; those of an address stay. */
+  clearFailuresOf(username: string): void;
+}
+
+export function registerAuthRoutes(app: FastifyInstance): SignInLimits {
   const { db, clock, config } = app.deps;
   const byUsername = createRateLimiter(clock, FAILURES_PER_USERNAME, WINDOW_MS);
   const byAddress = createRateLimiter(clock, FAILURES_PER_ADDRESS, WINDOW_MS);
@@ -105,4 +110,6 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     byPerson.clear(person.id);
     return reply.status(204).send();
   });
+
+  return { clearFailuresOf: (username) => byUsername.clear(username) };
 }

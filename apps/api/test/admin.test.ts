@@ -7,6 +7,7 @@ import { verifyPassword } from '../src/auth/passwords';
 import { people, signIns } from '../src/db/schema';
 import { testDatabaseUrl } from './database-url';
 import {
+  COOKIE,
   TEST_PASSWORD,
   caller,
   cookieOf,
@@ -50,27 +51,36 @@ const answer = (response: LightMyRequestResponse) => [response.statusCode, respo
 
 describe('admin routes for others', () => {
   it('do not exist for a signed-in person who is not an admin', async () => {
-    const { db, bossId, ana } = await setUp();
+    const { app, db, bossId, ana } = await setUp();
+    // Every new or reset person still has to change their password.
+    await createPerson(app, 'nou', { mustChangePassword: true });
+    const newcomer = await callerFor(app, 'nou');
     const before = await db.select().from(people).orderBy(people.username);
 
     for (const [method, url, payload] of adminRoutes(bossId)) {
-      expect(answer(await ana(method, url, payload)), `${method} ${url}`).toEqual([404, { error: 'not_found' }]);
+      for (const [name, call] of Object.entries({ ana, newcomer })) {
+        const response = await call(method, url, payload);
+        expect(answer(response), `${name}: ${method} ${url}`).toEqual([404, { error: 'not_found' }]);
+      }
     }
     expect(await db.select().from(people).orderBy(people.username)).toEqual(before);
-    expect(await db.select().from(signIns)).toHaveLength(2);
+    expect(await db.select().from(signIns)).toHaveLength(3);
   });
 
   it('do not show themselves through a body that cannot be read', async () => {
-    const { app, ana } = await setUp();
-    const me = await ana('GET', '/api/me');
-    expect(me.statusCode).toBe(200);
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/admin/people',
-      payload: '{not json',
-      headers: { origin: testConfig.webOrigin, 'content-type': 'application/json' },
-    });
-    expect(answer(response)).toEqual([401, { error: 'unauthenticated' }]);
+    const { app } = await setUp();
+    const token = cookieOf(await postSignIn(app, 'ana'))!.value;
+    const sendUnreadable = (cookies: Record<string, string>) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/admin/people',
+        payload: '{not json',
+        headers: { origin: testConfig.webOrigin, 'content-type': 'application/json' },
+        cookies,
+      });
+
+    expect(answer(await sendUnreadable({ [COOKIE]: token }))).toEqual([404, { error: 'not_found' }]);
+    expect(answer(await sendUnreadable({}))).toEqual([401, { error: 'unauthenticated' }]);
   });
 
   it('answer 401 without a sign-in', async () => {
@@ -151,6 +161,16 @@ describe('resetting a password', () => {
     expect((await postSignIn(app, 'ana')).statusCode).toBe(401);
     expect((await postSignIn(app, 'ana', temporaryPassword)).json()).toMatchObject({ mustChangePassword: true });
     expect((await boss('GET', '/api/me')).statusCode).toBe(200);
+  });
+
+  it('lets someone who locked themselves out use the temporary password at once', async () => {
+    const { app, anaId, boss } = await setUp();
+    for (let i = 0; i < 5; i++) expect((await postSignIn(app, 'ana', 'a wrong guess')).statusCode).toBe(401);
+    expect((await postSignIn(app, 'ana')).statusCode).toBe(429);
+
+    const reset = await boss('POST', `/api/admin/people/${anaId}/reset-password`);
+
+    expect((await postSignIn(app, 'ana', reset.json().temporaryPassword)).statusCode).toBe(200);
   });
 
   it('works on the admin themselves', async () => {

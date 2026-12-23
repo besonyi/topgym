@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { hashPassword, temporaryPassword } from '../auth/passwords';
+import type { SignInLimits } from '../auth/routes';
 import { endSignInsOf } from '../auth/sessions';
 import { people } from '../db/schema';
 import { requireAdmin } from '../http/auth';
@@ -20,11 +21,11 @@ function personId(params: unknown): string {
   return parsed.data.id;
 }
 
-export function registerAdminRoutes(app: FastifyInstance): void {
-  app.register(adminRoutes, { prefix: '/api/admin' });
+export function registerAdminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
+  app.register(async (admin) => adminRoutes(admin, signInLimits), { prefix: '/api/admin' });
 }
 
-async function adminRoutes(app: FastifyInstance): Promise<void> {
+function adminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
   const { db, clock } = app.deps;
 
   app.decorateRequest('adminId', '');
@@ -62,17 +63,20 @@ async function adminRoutes(app: FastifyInstance): Promise<void> {
     const id = personId(request.params);
     const password = temporaryPassword();
     const passwordHash = await hashPassword(password);
-    await db.transaction(async (tx) => {
+    const username = await db.transaction(async (tx) => {
       // The row first, then the sign-ins: a sign-in in progress holds or waits for the row, so it
       // is either ended here or sees the new password.
       const changed = await tx
         .update(people)
         .set({ passwordHash, mustChangePassword: true })
         .where(eq(people.id, id))
-        .returning({ id: people.id });
+        .returning({ username: people.username });
       if (changed.length === 0) throw new AppError(404, 'not_found');
       await endSignInsOf(tx, id);
+      return changed[0].username;
     });
+    // Someone locked out by wrong guesses can use the temporary password at once.
+    signInLimits.clearFailuresOf(username);
     return { temporaryPassword: password };
   });
 

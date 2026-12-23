@@ -33,8 +33,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.get('/api/health', async () => ({ ok: true }));
 
-  registerAuthRoutes(app);
-  registerAdminRoutes(app);
+  const signInLimits = registerAuthRoutes(app);
+  registerAdminRoutes(app, signInLimits);
 
   return app;
 }
