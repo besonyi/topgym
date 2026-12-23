@@ -20,4 +20,4 @@ Gyms often have poor signal, so a reader would expect a workout app to work offl
 
 At first, closing the app lost a set that was not saved yet. Phones close apps in the background without asking, and a lost set is the worst thing that can happen in a workout app. The owner decided that the phone keeps such a set until the server has it, and sends it when the app is opened again.
 
-Only that: opening the app, starting and finishing a workout still need a connection. The sets are kept in the browser's storage, for one person at a time, and removed when they are saved, on signing out, and when someone else signs in.
+Only that: opening the app, starting and finishing a workout still need a connection. The sets are kept in the browser's storage, for one person at a time, and removed when they are saved, on signing out, and when someone else signs in. We accept one limit: if a set reached the server but its answer was lost, and the set is then changed or deleted on another phone, the first phone puts its own version back when it is opened.
