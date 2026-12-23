@@ -11,7 +11,7 @@ const toSetView = ({ workoutBlockId: _workoutBlockId, loggedAt, ...set }: SetRow
   loggedAt: loggedAt.toISOString(),
 });
 
-const SET_ORDER = [workoutSets.loggedAt, workoutSets.id];
+const SET_ORDER = [workoutSets.position, workoutSets.loggedAt, workoutSets.id];
 
 /** Per exercise, the working sets of this person's latest finished workout that has any. */
 async function lastSetsOf(db: Db | Tx, personId: string, exerciseIds: string[]): Promise<Map<string, SetView[]>> {

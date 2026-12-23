@@ -28,6 +28,7 @@ type BlockRow = typeof workoutBlocks.$inferSelect;
 type ExerciseRow = typeof exercises.$inferSelect;
 
 const invalid = () => new AppError(400, 'validation');
+const notFound = () => new AppError(404, 'not_found');
 
 /** What a block keeps of the target it was copied from. */
 const snapshotOf = ({ rule, stepG, values, missCount }: TargetState): TargetState => ({
@@ -107,7 +108,7 @@ export async function lockWorkout(tx: Tx, personId: string, id: string): Promise
   const programId = tx.select({ id: workouts.programId }).from(workouts).where(owned);
   await tx.select({ id: programs.id }).from(programs).where(eq(programs.id, sql`(${programId})`)).for('update');
   const [workout] = await tx.select().from(workouts).where(owned).for('update');
-  if (!workout) throw new AppError(404, 'not_found');
+  if (!workout) throw notFound();
   return workout;
 }
 
@@ -148,7 +149,7 @@ export async function findBlock(
     .from(workoutBlocks)
     .innerJoin(exercises, eq(exercises.id, workoutBlocks.exerciseId))
     .where(and(eq(workoutBlocks.id, id), eq(workoutBlocks.workoutId, workoutId)));
-  if (!found) throw new AppError(404, 'not_found');
+  if (!found) throw notFound();
   return found;
 }
 
@@ -182,23 +183,33 @@ async function loggableExercise(tx: Tx, id: string): Promise<ExerciseRow> {
   return exercise;
 }
 
-/** Adds a block without a target. */
+/** Adds a block without a target. Its id comes from the phone, so sending it again changes nothing. */
 export function addBlock(db: Db, personId: string, workoutId: string, input: AddBlockInput): Promise<WorkoutView> {
   return change(db, personId, workoutId, async (tx) => {
+    const [held] = await tx
+      .select({ workoutId: workoutBlocks.workoutId })
+      .from(workoutBlocks)
+      .where(eq(workoutBlocks.id, input.id));
+    if (held && held.workoutId !== workoutId) throw notFound();
+    if (held) return;
     const { id: exerciseId } = await loggableExercise(tx, input.exerciseId);
     const count = await tx.$count(workoutBlocks, eq(workoutBlocks.workoutId, workoutId));
     if (count >= MAX_BLOCKS_PER_WORKOUT) throw invalid();
-    const [{ id }] = await tx
+    const created = await tx
       .insert(workoutBlocks)
       .values({
+        id: input.id,
         workoutId,
         position: count,
         restSeconds: DEFAULT_REST_SECONDS,
         exerciseId,
         originalExerciseId: exerciseId,
       })
+      .onConflictDoNothing()
       .returning({ id: workoutBlocks.id });
-    await place(tx, workoutId, id, input.position);
+    // Another workout took the id since we looked.
+    if (created.length === 0) throw notFound();
+    await place(tx, workoutId, input.id, input.position);
   });
 }
 
@@ -215,17 +226,17 @@ export function moveBlock(
   });
 }
 
-/** Removes a block with its sets. */
+/** Removes a block with its sets. One that is not in this workout counts as removed already. */
 export function removeBlock(db: Db, personId: string, workoutId: string, blockId: string): Promise<WorkoutView> {
   return change(db, personId, workoutId, async (tx) => {
-    const { block } = await findBlock(tx, workoutId, blockId);
-    await tx.delete(workoutBlocks).where(eq(workoutBlocks.id, block.id));
+    await tx.delete(workoutBlocks).where(and(eq(workoutBlocks.id, blockId), eq(workoutBlocks.workoutId, workoutId)));
   });
 }
 
 /**
  * Swaps the exercise of a block without sets. For today only, the block keeps its target for when
- * its original exercise comes back; permanently, its planned block changes with it.
+ * its original exercise comes back; permanently, its planned block changes with it. Swapping to
+ * the exercise the block already has changes nothing, unless it makes a swap for today permanent.
  */
 export function swapExercise(
   db: Db,
@@ -236,9 +247,13 @@ export function swapExercise(
 ): Promise<WorkoutView> {
   return change(db, personId, workoutId, async (tx, workout) => {
     const { block } = await findBlock(tx, workoutId, blockId);
+    // An added block has no planned block to change.
+    if (permanent && !block.targetSnapshot) throw invalid();
     const exercise = await loggableExercise(tx, exerciseId);
-    if (exercise.id === block.exerciseId) throw invalid();
-    if ((await tx.$count(workoutSets, eq(workoutSets.workoutBlockId, block.id))) > 0) {
+    if (exercise.id === block.exerciseId) {
+      const forToday = block.exerciseId !== block.originalExerciseId;
+      if (!permanent || !forToday || (await plannedExerciseOf(tx, block)) === exercise.id) return;
+    } else if ((await tx.$count(workoutSets, eq(workoutSets.workoutBlockId, block.id))) > 0) {
       throw new AppError(409, 'block_has_sets');
     }
     const planned = permanent ? await swapInProgram(tx, workout, block, exercise) : {};
@@ -249,14 +264,24 @@ export function swapExercise(
   });
 }
 
+/** The exercise that the planned block of a block has now, if it is still there. */
+async function plannedExerciseOf(tx: Tx, { plannedBlockId }: BlockRow): Promise<string | undefined> {
+  if (!plannedBlockId) return undefined;
+  const [planned] = await tx
+    .select({ exerciseId: targets.exerciseId })
+    .from(plannedBlocks)
+    .innerJoin(targets, eq(targets.id, plannedBlocks.targetId))
+    .where(eq(plannedBlocks.id, plannedBlockId));
+  return planned?.exerciseId;
+}
+
 /** Changes the planned block that a block came from, and gives what the block then has of it. */
 async function swapInProgram(
   tx: Tx,
   { programId }: WorkoutRow,
-  { plannedBlockId, targetSnapshot, originalExerciseId }: BlockRow,
+  { plannedBlockId, originalExerciseId }: BlockRow,
   exercise: ExerciseRow,
 ): Promise<Partial<BlockRow>> {
-  if (!targetSnapshot) throw invalid();
   if (!programId || !plannedBlockId) throw new AppError(409, 'program_changed');
   // The workout's lock includes that of its program.
   const target = await replaceExercise(tx, { programId, plannedBlockId, from: originalExerciseId, to: exercise });

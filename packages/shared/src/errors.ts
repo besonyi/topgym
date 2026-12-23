@@ -16,6 +16,7 @@ export const ERROR_CODES = [
   'workout_in_progress',
   'workout_finished',
   'block_has_sets',
+  'exercise_changed',
   'rate_limited',
   'internal',
 ] as const;

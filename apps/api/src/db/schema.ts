@@ -212,6 +212,7 @@ export const workoutSets = pgTable(
     workoutBlockId: uuid('workout_block_id')
       .notNull()
       .references(() => workoutBlocks.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
     reps: integer('reps'),
     seconds: integer('seconds'),
     weightG: integer('weight_g'),

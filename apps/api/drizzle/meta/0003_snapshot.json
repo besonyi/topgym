@@ -1,5 +1,5 @@
 {
-  "id": "d5e9d1c4-4cfb-478e-9162-50c7b9f61360",
+  "id": "b8756484-45d7-4e40-967c-baf2866cab8a",
   "prevId": "e9dfc945-74d2-4ecc-b792-5a935496ffb2",
   "version": "7",
   "dialect": "postgresql",
@@ -814,6 +814,12 @@
         "workout_block_id": {
           "name": "workout_block_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         },

@@ -13,6 +13,7 @@ CREATE TABLE "workout_blocks" (
 CREATE TABLE "workout_sets" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"workout_block_id" uuid NOT NULL,
+	"position" integer NOT NULL,
 	"reps" integer,
 	"seconds" integer,
 	"weight_g" integer,

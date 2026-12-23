@@ -214,6 +214,10 @@ const logged = (name: keyof typeof SET_LIMITS) =>
 /** A set as it was done. Which of the numbers it has follows from how its exercise is measured. */
 export const setInputSchema = z.object({
   blockId: z.uuid().toLowerCase(),
+  /** What the phone was showing, so that a set is never saved for an exercise swapped in since. */
+  exerciseId: exerciseIdSchema,
+  /** Its place among the sets of the block; sets with the same one follow in the order they were logged. */
+  position: z.int().min(0).max(999),
   reps: logged('reps'),
   seconds: logged('seconds'),
   weightG: logged('weightG'),
@@ -224,7 +228,12 @@ export type SetInput = z.infer<typeof setInputSchema>;
 /** The place of a block in its workout, from 0; past the end means last. */
 const positionSchema = z.int().min(0);
 
-export const addBlockSchema = z.object({ exerciseId: exerciseIdSchema, position: positionSchema });
+/** The phone makes the id, so that a retry cannot add a block twice. */
+export const addBlockSchema = z.object({
+  id: z.uuid().toLowerCase(),
+  exerciseId: exerciseIdSchema,
+  position: positionSchema,
+});
 export type AddBlockInput = z.infer<typeof addBlockSchema>;
 
 export const moveBlockSchema = z.object({ position: positionSchema });
@@ -236,6 +245,7 @@ export type SwapInput = z.infer<typeof swapSchema>;
 
 export interface SetView {
   id: string;
+  position: number;
   reps: number | null;
   seconds: number | null;
   weightG: number | null;

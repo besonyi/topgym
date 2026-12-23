@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PlannedBlockInput, ProgramInput, ProgramView, SetInput, WorkoutView } from '@topgym/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import type { Db } from '../src/db/client';
 import {
@@ -20,6 +20,7 @@ import { createTestApp, signIn, type Caller } from './helpers';
 const NOT_FOUND = [404, { error: 'not_found' }];
 const FINISHED = [409, { error: 'workout_finished' }];
 const CHANGED = [409, { error: 'program_changed' }];
+const EXERCISE_CHANGED = [409, { error: 'exercise_changed' }];
 
 const pushUp = () => block('push-up', reps(3, 10, 10));
 
@@ -52,6 +53,8 @@ async function startWith(call: Caller, ...blocks: PlannedBlockInput[]) {
 /** A set of squats, unless changed. */
 const aSet = (blockId: string, more: Partial<SetInput> = {}): SetInput => ({
   blockId,
+  exerciseId: 'barbell-squat',
+  position: 0,
   reps: 5,
   seconds: null,
   weightG: 60_000,
@@ -63,8 +66,8 @@ const put = (call: Caller, workoutId: string, setId: string, body: object) =>
 const log = async (call: Caller, workoutId: string, body: SetInput) =>
   ok<WorkoutView>(await put(call, workoutId, randomUUID(), body));
 
-const add = (call: Caller, workoutId: string, exerciseId: string, position = 0) =>
-  call('POST', `/api/workouts/${workoutId}/blocks`, { exerciseId, position });
+const add = (call: Caller, workoutId: string, exerciseId: string, position = 0, id: string = randomUUID()) =>
+  call('POST', `/api/workouts/${workoutId}/blocks`, { id, exerciseId, position });
 const swap = (call: Caller, workout: WorkoutView, index: number, exerciseId: string, permanent = false) =>
   call('POST', `/api/workouts/${workout.id}/blocks/${workout.blocks[index].id}/swap`, { exerciseId, permanent });
 
@@ -230,7 +233,7 @@ describe("another person's workout", () => {
       ['PUT', `${url}/sets/${setId}`, aSet(blockId, { reps: 1 })],
       ['PUT', `${url}/sets/${randomUUID()}`, aSet(blockId)],
       ['DELETE', `${url}/sets/${setId}`],
-      ['POST', `${url}/blocks`, { exerciseId: 'push-up', position: 0 }],
+      ['POST', `${url}/blocks`, { id: randomUUID(), exerciseId: 'push-up', position: 0 }],
       ['PATCH', `${url}/blocks/${blockId}`, { position: 1 }],
       ['DELETE', `${url}/blocks/${blockId}`],
       ['POST', `${url}/blocks/${blockId}/swap`, { exerciseId: 'push-up', permanent: false }],
@@ -258,8 +261,8 @@ describe("another person's workout", () => {
       ['PUT', `${url}/sets/${randomUUID()}`, aSet(hers)],
       ['PUT', `${url}/sets/${setId}`, aSet(hers, { reps: 1 })],
       ['PUT', `${url}/sets/${setId}`, aSet(own.blocks[0].id, { reps: 1 })],
+      ['POST', `${url}/blocks`, { id: hers, exerciseId: 'push-up', position: 0 }],
       ['PATCH', `${url}/blocks/${hers}`, { position: 0 }],
-      ['DELETE', `${url}/blocks/${hers}`],
       ['POST', `${url}/blocks/${hers}/swap`, { exerciseId: 'push-up', permanent: false }],
       ['POST', `${url}/blocks/${hers}/swap`, { exerciseId: 'barbell-bench-press', permanent: true }],
     ] as const;
@@ -268,6 +271,7 @@ describe("another person's workout", () => {
     }
     // Deleting answers as if it were done, and does nothing.
     expect(ok(await bob('DELETE', `${url}/sets/${setId}`))).toEqual(own);
+    expect(ok(await bob('DELETE', `${url}/blocks/${hers}`))).toEqual(own);
     expect(await everything(db)).toEqual(before);
   });
 
@@ -289,7 +293,7 @@ describe('logging sets', () => {
     const body = aSet(workout.blocks[0].id);
 
     const logged = ok<WorkoutView>(await put(ana, workout.id, setId, body));
-    const { blockId: _blockId, ...values } = body;
+    const { blockId: _blockId, exerciseId: _exerciseId, ...values } = body;
     expect(logged.blocks[0].sets).toEqual([{ id: setId, ...values, loggedAt: '2026-12-23T10:00:00.000Z' }]);
 
     clock.advance(60);
@@ -328,6 +332,51 @@ describe('logging sets', () => {
     ]);
   });
 
+  it('orders sets by position, then by when they were logged', async () => {
+    const { clock, ana } = await setUp();
+    const { workout } = await startWith(ana, squat());
+    const blockId = workout.blocks[0].id;
+    // The first set could not be saved until the others were.
+    for (const [position, reps] of [[1, 2], [2, 3], [0, 1], [2, 4]]) {
+      await log(ana, workout.id, aSet(blockId, { position, reps }));
+      clock.advance(1);
+    }
+    const { sets } = (await current(ana))!.blocks[0];
+    expect(sets.map((set) => [set.position, set.reps])).toEqual([[0, 1], [1, 2], [2, 3], [2, 4]]);
+
+    const moved = ok<WorkoutView>(await put(ana, workout.id, sets[0].id, aSet(blockId, { position: 999, reps: 1 })));
+    expect(moved.blocks[0].sets.map((set) => set.reps)).toEqual([2, 3, 4, 1]);
+  });
+
+  it.each([
+    ['for today', false],
+    ['permanently', true],
+  ])('refuses a set of the exercise that was swapped %s', async (_name, permanent) => {
+    const { db, ana } = await setUp();
+    const { workout } = await startWith(ana, squat());
+    const blockId = workout.blocks[0].id;
+    ok(await swap(ana, workout, 0, 'barbell-bench-press', permanent));
+    const before = await everything(db);
+    expect(answer(await put(ana, workout.id, randomUUID(), aSet(blockId)))).toEqual(EXERCISE_CHANGED);
+    // Also when its numbers would not fit the new exercise.
+    ok(await swap(ana, workout, 0, 'front-plank'));
+    expect(answer(await put(ana, workout.id, randomUUID(), aSet(blockId)))).toEqual(EXERCISE_CHANGED);
+    ok(await swap(ana, workout, 0, 'barbell-bench-press'));
+    expect(await everything(db)).toEqual(before);
+
+    await log(ana, workout.id, aSet(blockId, { exerciseId: 'barbell-bench-press' }));
+  });
+
+  it('refuses a change to a set that names another exercise', async () => {
+    const { ana } = await setUp();
+    const { workout } = await startWith(ana, squat());
+    const setId = randomUUID();
+    const logged = ok(await put(ana, workout.id, setId, aSet(workout.blocks[0].id)));
+    const stale = aSet(workout.blocks[0].id, { exerciseId: 'barbell-bench-press', reps: 1 });
+    expect(answer(await put(ana, workout.id, setId, stale))).toEqual(EXERCISE_CHANGED);
+    expect(await current(ana)).toEqual(logged);
+  });
+
   it('orders sets logged at the same moment by id', async () => {
     const { ana } = await setUp();
     const { workout } = await startWith(ana, squat());
@@ -341,7 +390,8 @@ describe('logging sets', () => {
     const { workout } = await startWith(ana, squat(), bench());
     const setId = randomUUID();
     const logged = ok(await put(ana, workout.id, setId, aSet(workout.blocks[0].id)));
-    expect(answer(await put(ana, workout.id, setId, aSet(workout.blocks[1].id)))).toEqual(VALIDATION);
+    const other = aSet(workout.blocks[1].id, { exerciseId: 'barbell-bench-press' });
+    expect(answer(await put(ana, workout.id, setId, other))).toEqual(VALIDATION);
     expect(await current(ana)).toEqual(logged);
   });
 
@@ -386,7 +436,7 @@ describe('logging sets', () => {
     const { ana } = await setUp();
     const { id } = await start(ana);
     const { blocks } = ok<WorkoutView>(await add(ana, id, exerciseId));
-    const logged = await log(ana, id, aSet(blocks[0].id, { ...none, ...given }));
+    const logged = await log(ana, id, aSet(blocks[0].id, { exerciseId, ...none, ...given }));
     expect(logged.blocks[0].sets).toMatchObject([{ ...none, ...given, ...stored }]);
   });
 
@@ -408,12 +458,16 @@ describe('logging sets', () => {
     ['too much weight', 'barbell-squat', { reps: 5, weightG: 1_000_001 }],
     ['a negative weight', 'barbell-squat', { reps: 5, weightG: -1 }],
     ['no mark for a warm-up', 'push-up', { reps: 5, warmUp: undefined }],
+    ['a negative position', 'push-up', { reps: 5, position: -1 }],
+    ['a position past 999', 'push-up', { reps: 5, position: 1000 }],
+    ['no position', 'push-up', { reps: 5, position: undefined }],
+    ['no exercise', 'push-up', { reps: 5, exerciseId: undefined }],
     ['a block id that could not be one', 'push-up', { reps: 5, blockId: '1' }],
   ])('refuses %s', async (_name, exerciseId, given) => {
     const { db, ana } = await setUp();
     const { id } = await start(ana);
     const { blocks } = ok<WorkoutView>(await add(ana, id, exerciseId));
-    const body = { ...aSet(blocks[0].id, none), ...given };
+    const body = { ...aSet(blocks[0].id, { exerciseId, ...none }), ...given };
     expect(answer(await put(ana, id, randomUUID(), body))).toEqual(VALIDATION);
     expect(await db.$count(workoutSets)).toBe(0);
   });
@@ -432,7 +486,7 @@ describe('logging sets', () => {
     const { db, clock, ana } = await setUp();
     const { workout } = await startWith(ana, squat(), bench());
     const [first, second] = workout.blocks;
-    const { blockId: _blockId, ...values } = aSet(first.id);
+    const { blockId: _blockId, exerciseId: _exerciseId, ...values } = aSet(first.id);
     const rows = Array.from({ length: 49 }, () => ({
       ...values,
       id: randomUUID(),
@@ -444,7 +498,7 @@ describe('logging sets', () => {
 
     expect(answer(await put(ana, workout.id, randomUUID(), aSet(first.id)))).toEqual(VALIDATION);
     ok(await put(ana, workout.id, rows[0].id, aSet(first.id, { reps: 1 })));
-    await log(ana, workout.id, aSet(second.id));
+    await log(ana, workout.id, aSet(second.id, { exerciseId: 'barbell-bench-press' }));
     expect(await db.$count(workoutSets)).toBe(51);
   });
 });
@@ -491,14 +545,53 @@ describe('the blocks of a workout', () => {
     ]);
   });
 
+  it('are added once, however often they are sent', async () => {
+    const { db, clock, ana } = await setUp();
+    const { program: view, workout } = await startWith(ana, squat());
+    const id = randomUUID();
+    const added = ok<WorkoutView>(await add(ana, workout.id, 'push-up', 0, id));
+    expect(added.blocks[0].id).toBe(id);
+    expect(ok(await add(ana, workout.id, 'push-up', 0, id))).toEqual(added);
+    expect(ok(await add(ana, workout.id, 'push-up', 0, id.toUpperCase()))).toEqual(added);
+    // The first answer was lost, and the block was changed since.
+    const swapped = ok<WorkoutView>(await swap(ana, added, 0, 'chin-ups'));
+    expect(ok(await add(ana, workout.id, 'push-up', 1, id))).toEqual(swapped);
+
+    const second = randomUUID();
+    const send = () => add(ana, workout.id, 'front-plank', 0, second);
+    for (const response of await Promise.all([send(), send(), send()])) {
+      expect(ok<WorkoutView>(response).blocks).toHaveLength(3);
+    }
+
+    await finish(db, workout.id, clock.now());
+    const next = await start(ana, view.id);
+    expect(answer(await add(ana, next.id, 'push-up', 0, id))).toEqual(NOT_FOUND);
+    expect(await current(ana)).toEqual(next);
+  });
+
+  it('go to one of two workouts that send the same id at the same moment', async () => {
+    const { app, db, ana } = await setUp();
+    const bob = await signIn(app, 'bob');
+    const [hers, his] = [await start(ana), await start(bob)];
+    const id = randomUUID();
+    const responses = await Promise.all([
+      add(ana, hers.id, 'push-up', 0, id),
+      add(bob, his.id, 'push-up', 0, id),
+    ]);
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 404]);
+    expect(await db.$count(workoutBlocks)).toBe(1);
+  });
+
   it.each([
     ['an unknown exercise', { exerciseId: 'no-such-exercise', position: 0 }],
     ['one measured by distance and time', { exerciseId: 'elliptical', position: 0 }],
     ['a negative position', { exerciseId: 'push-up', position: -1 }],
     ['no position', { exerciseId: 'push-up' }],
-  ])('are not added with %s', async (_name, body) => {
+    ['no id', { id: undefined, exerciseId: 'push-up', position: 0 }],
+  ])('are not added with %s', async (_name, given) => {
     const { ana } = await setUp();
     const workout = await start(ana);
+    const body = { id: randomUUID(), ...given };
     expect(answer(await ana('POST', `/api/workouts/${workout.id}/blocks`, body))).toEqual(VALIDATION);
     expect(await current(ana)).toEqual(workout);
   });
@@ -516,7 +609,10 @@ describe('the blocks of a workout', () => {
         originalExerciseId: exerciseId,
       })),
     );
-    expect(ok<WorkoutView>(await add(ana, id, 'chin-ups', 50)).blocks).toHaveLength(50);
+    const last = randomUUID();
+    const full = ok<WorkoutView>(await add(ana, id, 'chin-ups', 50, last));
+    expect(full.blocks).toHaveLength(50);
+    expect(ok(await add(ana, id, 'chin-ups', 50, last))).toEqual(full);
     expect(answer(await add(ana, id, 'chin-ups'))).toEqual(VALIDATION);
   });
 
@@ -540,12 +636,13 @@ describe('the blocks of a workout', () => {
   it('are removed with their sets, and leave the program alone', async () => {
     const { db, ana } = await setUp();
     const { program: view, workout } = await startWith(ana, squat(), bench());
-    const logged = await log(ana, workout.id, aSet(workout.blocks[1].id));
+    const logged = await log(ana, workout.id, aSet(workout.blocks[1].id, { exerciseId: 'barbell-bench-press' }));
     await log(ana, workout.id, aSet(workout.blocks[0].id));
     const url = `/api/workouts/${workout.id}/blocks/${workout.blocks[0].id}`;
-    expect(ok<WorkoutView>(await ana('DELETE', url)).blocks).toEqual([logged.blocks[1]]);
+    const left = ok<WorkoutView>(await ana('DELETE', url));
+    expect(left.blocks).toEqual([logged.blocks[1]]);
+    expect(ok(await ana('DELETE', url))).toEqual(left);
     expect(await db.$count(workoutSets)).toBe(1);
-    expect(answer(await ana('DELETE', url))).toEqual(NOT_FOUND);
     expect(await readProgram(ana, view.id)).toEqual(view);
     // The gap that is left does not matter.
     expect(exerciseIds(ok(await add(ana, workout.id, 'push-up', 1)))).toEqual(['barbell-bench-press', 'push-up']);
@@ -597,7 +694,29 @@ describe('any swap', () => {
     expect(await everything(db)).toEqual(before);
   });
 
-  it.each(['barbell-squat', 'elliptical', 'no-such-exercise'])('to %s is refused', async (exerciseId) => {
+  it.each([false, true])('can be sent again once it is done, also after a set (permanent: %s)', async (permanent) => {
+    const { db, ana } = await setUp();
+    const { workout } = await startWith(ana, squat());
+    const exerciseId = 'barbell-bench-press';
+    const swapped = ok(await swap(ana, workout, 0, exerciseId, permanent));
+    const before = await everything(db);
+    expect(ok(await swap(ana, workout, 0, exerciseId, permanent))).toEqual(swapped);
+    expect(await everything(db)).toEqual(before);
+
+    const logged = await log(ana, workout.id, aSet(workout.blocks[0].id, { exerciseId }));
+    expect(ok(await swap(ana, workout, 0, exerciseId, permanent))).toEqual(logged);
+    expect((await everything(db)).slice(0, 6)).toEqual(before.slice(0, 6));
+  });
+
+  it.each([false, true])('to the exercise a block came with changes nothing (permanent: %s)', async (permanent) => {
+    const { db, ana } = await setUp();
+    const { workout } = await startWith(ana, squat());
+    const before = await everything(db);
+    expect(ok(await swap(ana, workout, 0, 'barbell-squat', permanent))).toEqual(workout);
+    expect(await everything(db)).toEqual(before);
+  });
+
+  it.each(['elliptical', 'no-such-exercise'])('to %s is refused', async (exerciseId) => {
     const { db, ana } = await setUp();
     const { workout } = await startWith(ana, squat());
     const before = await everything(db);
@@ -710,6 +829,81 @@ describe('a permanent swap', () => {
     expect(await everything(db)).toEqual(before);
   });
 
+  it('makes an earlier swap for today permanent, also when it has sets', async () => {
+    const { db, ana } = await setUp();
+    const { program: view, workout } = await startWith(ana, squat());
+    const exerciseId = 'barbell-bench-press';
+    ok(await swap(ana, workout, 0, exerciseId));
+    const logged = await log(ana, workout.id, aSet(workout.blocks[0].id, { exerciseId }));
+
+    const permanent = ok<WorkoutView>(await swap(ana, workout, 0, exerciseId, true));
+
+    expect(permanent.blocks).toEqual([{ ...logged.blocks[0], swapped: false, target: reps(5, 5, 5, null) }]);
+    const [planned] = (await readProgram(ana, view.id)).plannedWorkouts[0].blocks;
+    expect(planned).toMatchObject({ exerciseId, stepG: 2500, values: reps(5, 5, 5, null), missCount: 0 });
+    expect(await db.select().from(workoutBlocks)).toMatchObject([{ targetId: planned.targetId }]);
+    expect(ok(await swap(ana, workout, 0, exerciseId, true))).toEqual(permanent);
+    expect((await readProgram(ana, view.id)).version).toBe(view.version + 1);
+  });
+
+  it('changes nothing when the program was already edited to the exercise swapped in', async () => {
+    const { db, ana } = await setUp();
+    const { program: view, workout } = await startWith(ana, squat());
+    const swapped = ok(await swap(ana, workout, 0, 'barbell-bench-press'));
+    const edited = structuredClone(view);
+    edited.plannedWorkouts[0].blocks[0].exerciseId = 'barbell-bench-press';
+    ok(await ana('PUT', `/api/programs/${view.id}`, edited));
+    const before = await everything(db);
+    expect(ok(await swap(ana, workout, 0, 'barbell-bench-press', true))).toEqual(swapped);
+    expect(await everything(db)).toEqual(before);
+  });
+
+  it('joins the target that another day has for the same exercise, sets and reps', async () => {
+    const { db, ana } = await setUp();
+    const benchOf5 = { ...squat(40_000), exerciseId: 'barbell-bench-press' };
+    const view = await activate(ana, program([[squat()], [benchOf5, bench()]]));
+    const joined = view.plannedWorkouts[1].blocks[0];
+    await setTarget(db, joined.targetId, 45_000, 2);
+    const before = await readProgram(ana, view.id);
+    const workout = await start(ana, view.id);
+
+    const swapped = ok<WorkoutView>(await swap(ana, workout, 0, 'barbell-bench-press', true));
+
+    expect(swapped.blocks[0]).toMatchObject({ swapped: false, target: reps(5, 5, 5, 45_000) });
+    const state = { rule: 'weight_every_time', stepG: 5000, values: reps(5, 5, 5, 45_000), missCount: 2 } as const;
+    const after = await readProgram(ana, view.id);
+    expect(after.version).toBe(before.version + 1);
+    expect(after.plannedWorkouts[1]).toEqual(before.plannedWorkouts[1]);
+    expect(after.plannedWorkouts[0].blocks[0]).toMatchObject({ ...state, targetId: joined.targetId });
+    expect(await db.$count(targets)).toBe(2);
+    expect(await db.select().from(workoutBlocks)).toMatchObject([{ targetId: joined.targetId, targetSnapshot: state }]);
+    ok(await ana('PUT', `/api/programs/${view.id}`, after));
+  });
+
+  it('on two days, one after the other, gives them one target', async () => {
+    const { db, clock, ana } = await setUp();
+    const view = await activate(ana, program([[squat()], [squat()]]));
+    const first = await start(ana, view.id);
+    ok(await swap(ana, first, 0, 'barbell-bench-press', true));
+    await finish(db, first.id, clock.now());
+    ok(await ana('POST', `/api/programs/${view.id}/skip`, { plannedWorkoutId: view.nextPlannedWorkoutId }));
+    ok(await swap(ana, await start(ana, view.id), 0, 'barbell-bench-press', true));
+    const [a, b] = (await readProgram(ana, view.id)).plannedWorkouts.map((planned) => planned.blocks[0].targetId);
+    expect(b).toBe(a);
+    expect(await db.$count(targets)).toBe(1);
+  });
+
+  it('works on a target the rules took past what a person may type', async () => {
+    const { db, ana } = await setUp();
+    const view = await activate(ana, program([[pushUp()]]));
+    const past = { rule: 'reps_then_weight', stepG: 0, values: reps(3, 104, 104), missCount: 0 } as const;
+    await db.transaction((tx) => writeTargetState(tx, view.plannedWorkouts[0].blocks[0].targetId, past));
+    const workout = await start(ana, view.id);
+    const swapped = ok<WorkoutView>(await swap(ana, workout, 0, 'archer-push-up', true));
+    expect(swapped.blocks[0].target).toEqual(reps(3, 104, 104));
+    ok(await ana('PUT', `/api/programs/${view.id}`, await readProgram(ana, view.id)));
+  });
+
   it('is refused when the planned workout would have the same block twice', async () => {
     const { db, ana } = await setUp();
     const { workout } = await startWith(ana, squat(), { ...squat(), exerciseId: 'barbell-bench-press' });
@@ -723,6 +917,8 @@ describe('a permanent swap', () => {
     const { ana } = await setUp();
     const { workout } = await startWith(ana, squat());
     const added = ok<WorkoutView>(await add(ana, workout.id, 'push-up'));
+    expect(answer(await swap(ana, added, 0, 'chin-ups', true))).toEqual(VALIDATION);
+    ok(await swap(ana, added, 0, 'chin-ups'));
     expect(answer(await swap(ana, added, 0, 'chin-ups', true))).toEqual(VALIDATION);
   });
 
@@ -742,6 +938,7 @@ describe('a permanent swap', () => {
     expect((await ana('DELETE', `/api/programs/${view.id}`)).statusCode).toBe(204);
     expect(answer(await swap(ana, workout, 0, 'dumbbell-bench-press', true))).toEqual(CHANGED);
     ok(await swap(ana, workout, 0, 'dumbbell-bench-press'));
+    expect(answer(await swap(ana, workout, 0, 'dumbbell-bench-press', true))).toEqual(CHANGED);
   });
 
   it('takes the sets and reps the program has now', async () => {
@@ -766,7 +963,7 @@ describe('last time', () => {
     const { blocks } = ok<WorkoutView>(await add(ana, id, exerciseId));
     for (const set of sets) {
       clock.advance(1);
-      await log(ana, id, aSet(blocks[0].id, set));
+      await log(ana, id, aSet(blocks[0].id, { exerciseId, ...set }));
     }
     clock.advance(60);
     await finish(db, id, clock.now());
@@ -786,6 +983,7 @@ describe('last time', () => {
     expect(lastReps(workout)).toEqual([[5, 4], [9], []]);
     expect(workout.blocks[0].lastSets[0]).toEqual({
       id: expect.any(String),
+      position: 0,
       reps: 5,
       seconds: null,
       weightG: 60_000,
@@ -793,6 +991,12 @@ describe('last time', () => {
       loggedAt: expect.stringMatching(/^2026-12-23T.*Z$/),
     });
     expect(await current(ana)).toEqual(workout);
+  });
+
+  it('has the sets in order of position', async () => {
+    const all = await setUp();
+    await past(all, 'barbell-squat', [{ reps: 2, position: 1 }, { reps: 1, position: 0 }]);
+    expect(lastReps((await startWith(all.ana, squat())).workout)).toEqual([[1, 2]]);
   });
 
   it('ignores the workout in progress and other people', async () => {
@@ -842,7 +1046,7 @@ describe('a finished workout', () => {
       ['PUT', `${url}/sets/${setId}`, aSet(blockId, { reps: 1 })],
       ['PUT', `${url}/sets/${randomUUID()}`, aSet(blockId)],
       ['DELETE', `${url}/sets/${setId}`],
-      ['POST', `${url}/blocks`, { exerciseId: 'push-up', position: 0 }],
+      ['POST', `${url}/blocks`, { id: randomUUID(), exerciseId: 'push-up', position: 0 }],
       ['PATCH', `${url}/blocks/${blockId}`, { position: 1 }],
       ['DELETE', `${url}/blocks/${blockId}`],
       ['POST', `${url}/blocks/${workout.blocks[1].id}/swap`, { exerciseId: 'push-up', permanent: false }],
@@ -864,22 +1068,27 @@ describe('changes at the same moment as one to the program', () => {
     const [{ personId }] = await db.select().from(programs);
     const url = `/api/workouts/${workout.id}`;
     const changes = [
-      () => log(ana, workout.id, aSet(workout.blocks[0].id)),
-      () => ana('PATCH', `${url}/blocks/${workout.blocks[0].id}`, { position: 1 }),
-      () => swap(ana, workout, 1, 'push-up', false),
-      () => ana('DELETE', url),
-    ];
-    for (const change of changes) {
-      let sent!: Promise<unknown>;
-      await db.transaction(async (tx) => {
+      [200, () => put(ana, workout.id, randomUUID(), aSet(workout.blocks[0].id))],
+      [200, () => ana('PATCH', `${url}/blocks/${workout.blocks[0].id}`, { position: 1 })],
+      [200, () => swap(ana, workout, 1, 'push-up', false)],
+      [204, () => ana('DELETE', url)],
+    ] as const;
+    for (const [status, change] of changes) {
+      const response = await db.transaction(async (tx) => {
         await lockProgram(tx, personId, view.id);
-        sent = change();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        const [{ pid }] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+        const sent = change();
+        await vi.waitFor(async () => {
+          const waiting = await db.execute(sql`select 1 from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`);
+          expect(waiting).toHaveLength(1);
+        });
         // Fails at once if the change already holds the workout, which could then deadlock.
         const rows = await tx.select().from(workouts).where(eq(workouts.id, workout.id)).for('update', { noWait: true });
         expect(rows).toHaveLength(1);
+        // In an object, so that the transaction does not wait for the answer.
+        return { sent };
       });
-      await sent;
+      expect((await response.sent).statusCode).toBe(status);
     }
     expect(await current(ana)).toBeNull();
   });

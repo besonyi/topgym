@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { Tx } from '../db/client';
 import { exercises, plannedBlocks, programs, targets } from '../db/schema';
 import { AppError } from '../http/errors';
-import { checkBlock, schemeOf } from './contents';
+import { checkFit, shareTargets } from './contents';
 import { blockRows, raiseVersion } from './service';
 
 type NewExercise = Pick<typeof exercises.$inferSelect, 'id' | 'measure' | 'takesAddedWeight' | 'defaultStepG'>;
@@ -17,8 +17,9 @@ interface Replacement {
 }
 
 /**
- * Gives one planned block another exercise, on a new target with the same rule, sets and reps or
- * seconds and no weight yet, and answers with that target. Every other block keeps its own. The
+ * Gives one planned block another exercise with the same rule, sets and reps or seconds, and
+ * answers with its target. As when a program is saved, that is the one another block already has
+ * for this, as it stands, or else a new one without a weight. Every other block keeps its own. The
  * caller must already hold the program's lock and have checked whose it is.
  */
 export async function replaceExercise(
@@ -31,7 +32,7 @@ export async function replaceExercise(
   const { target: old, planned } = replaced;
   if (from === to.id) return old;
 
-  const target = {
+  const fresh = {
     ...old,
     id: randomUUID(),
     exerciseId: to.id,
@@ -39,14 +40,19 @@ export async function replaceExercise(
     values: { ...old.values, weightG: null },
     missCount: 0,
   };
-  const known = rows.filter((row) => row.target.exerciseId === to.id).map((row) => row.target.values);
-  checkBlock(target, to, known);
+  // Only what a person types is held to limits; the rules may have taken these numbers past them.
+  checkFit(fresh, to);
+  const shared = shareTargets(
+    rows.map((row) => ({ ...(row === replaced ? fresh : row.target), ...row.block })),
+    new Map(rows.map((row) => [row.block.id, row.target])),
+  ).find(({ blocks }) => blocks.some((block) => block.id === plannedBlockId))!;
+  const target = shared.kept ?? fresh;
   const others = rows.filter((row) => row !== replaced);
-  if (others.some((row) => row.planned.id === planned.id && schemeOf(row.target) === schemeOf(target))) {
+  if (others.some((row) => row.planned.id === planned.id && row.target.id === target.id)) {
     throw new AppError(400, 'duplicate_block');
   }
 
-  await tx.insert(targets).values(target);
+  if (target === fresh) await tx.insert(targets).values(fresh);
   await tx.update(plannedBlocks).set({ targetId: target.id }).where(eq(plannedBlocks.id, plannedBlockId));
   if (!others.some((row) => row.target.id === old.id)) await tx.delete(targets).where(eq(targets.id, old.id));
   await raiseVersion(tx, programId);

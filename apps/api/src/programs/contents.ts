@@ -25,7 +25,7 @@ interface HeldBlock {
 const invalid = () => new AppError(400, 'validation');
 
 /** What a new or changed block must have in common with a target to share it. */
-export function schemeOf({ exerciseId, rule, values }: Pick<PlannedBlockInput, 'exerciseId' | 'rule' | 'values'>): string {
+function schemeOf({ exerciseId, rule, values }: Pick<PlannedBlockInput, 'exerciseId' | 'rule' | 'values'>): string {
   const amount = values.kind === 'hold' ? [values.seconds] : [values.repsLow, values.repsHigh];
   return JSON.stringify([exerciseId, rule, values.kind, values.sets, ...amount]);
 }
@@ -46,7 +46,7 @@ interface SharedTarget {
  * one identical. Only a new or changed block looks for a match: a kept target first, then others
  * like itself.
  */
-function shareTargets(blocks: PlacedBlock[], before: Map<string, TargetRow>): SharedTarget[] {
+export function shareTargets(blocks: PlacedBlock[], before: Map<string, TargetRow>): SharedTarget[] {
   const kept = new Map<string, SharedTarget>();
   const targetOf = new Map<PlacedBlock, SharedTarget>();
   for (const block of blocks) {
@@ -107,18 +107,12 @@ function withinLimits(values: TargetValues, known: TargetValues[]): boolean {
 
 const KIND_OF_MEASURE = { weight_reps: 'reps', bodyweight_reps: 'reps', duration: 'hold', distance_time: null } as const;
 
-/** `known` are the values that targets of this exercise already have in the program. */
-export function checkBlock(
-  { values, stepG }: Pick<PlannedBlockInput, 'values' | 'stepG'>,
-  exercise: Exercise | undefined,
-  known: TargetValues[],
-): void {
-  if (!exercise) throw invalid();
+/** Whether a target like this can be one of this exercise, whatever the size of its numbers. */
+export function checkFit({ values, stepG }: Pick<PlannedBlockInput, 'values' | 'stepG'>, exercise: Exercise): void {
   if (values.kind !== KIND_OF_MEASURE[exercise.measure]) throw new AppError(400, 'measure_mismatch');
   const weighted = exercise.measure === 'weight_reps';
   if (weighted && stepG === 0) throw invalid();
   if (values.weightG !== null && !weighted && !exercise.takesAddedWeight) throw invalid();
-  if (!withinLimits(values, known)) throw invalid();
 }
 
 /** Every id that was given has to be one of `known`, and is given once. */
@@ -139,8 +133,11 @@ export async function planContents(tx: Tx, programId: string, input: ProgramInpu
     .from(exercises)
     .where(inArray(exercises.id, exerciseIds));
   for (const block of inputBlocks) {
+    const exercise = found.find(({ id }) => id === block.exerciseId);
+    if (!exercise) throw invalid();
+    checkFit(block, exercise);
     const known = before.filter((row) => row.target.exerciseId === block.exerciseId).map((row) => row.target.values);
-    checkBlock(block, found.find((exercise) => exercise.id === block.exerciseId), known);
+    if (!withinLimits(block.values, known)) throw invalid();
   }
 
   const placed = input.plannedWorkouts.map((planned) => ({

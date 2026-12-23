@@ -40,10 +40,11 @@ export function putSet(
       .where(eq(workoutSets.id, setId));
     if (held && held.workoutId !== workoutId) throw notFound();
     const { block, exercise } = await findBlock(tx, workoutId, input.blockId);
-    const values = { ...measured(input, exercise), warmUp: input.warmUp };
+    if (held && held.blockId !== block.id) throw invalid();
+    if (input.exerciseId !== exercise.id) throw new AppError(409, 'exercise_changed');
+    const values = { ...measured(input, exercise), position: input.position, warmUp: input.warmUp };
 
     if (held) {
-      if (held.blockId !== block.id) throw invalid();
       await tx.update(workoutSets).set(values).where(eq(workoutSets.id, setId));
       return;
     }
