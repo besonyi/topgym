@@ -1,4 +1,10 @@
-import { programInputSchema, programUpdateSchema, type ProgramList, type ProgramView } from '@topgym/shared';
+import {
+  programInputSchema,
+  programUpdateSchema,
+  skipSchema,
+  type ProgramList,
+  type ProgramView,
+} from '@topgym/shared';
 import type { FastifyInstance } from 'fastify';
 import { requirePerson } from '../http/auth';
 import { idParam } from '../http/params';
@@ -20,7 +26,6 @@ const PROGRAM_BODY = { bodyLimit: 256 * 1024 };
 const ACTIONS = {
   activate: activateProgram,
   deactivate: deactivateProgram,
-  skip: skipPlannedWorkout,
   restart: restartProgram,
 };
 
@@ -51,6 +56,12 @@ export function registerProgramRoutes(app: FastifyInstance): void {
     const person = await requirePerson(request);
     await deleteProgram(db, person.id, idParam(request.params));
     return reply.status(204).send();
+  });
+
+  app.post('/api/programs/:id/skip', async (request): Promise<ProgramView> => {
+    const person = await requirePerson(request);
+    const { plannedWorkoutId } = skipSchema.parse(request.body);
+    return skipPlannedWorkout(db, person.id, idParam(request.params), plannedWorkoutId);
   });
 
   for (const [name, act] of Object.entries(ACTIONS)) {

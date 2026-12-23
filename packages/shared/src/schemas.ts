@@ -154,12 +154,18 @@ export const programUpdateSchema = z.object({
 });
 export type ProgramUpdate = z.infer<typeof programUpdateSchema>;
 
+/** The planned workout to skip: the one the person sees as next, so that a double tap skips once. */
+export const skipSchema = z.object({ plannedWorkoutId: z.uuid().toLowerCase() });
+export type SkipInput = z.infer<typeof skipSchema>;
+
 export const PROGRAM_STATUSES = ['inactive', 'active', 'finished'] as const;
 export type ProgramStatus = (typeof PROGRAM_STATUSES)[number];
 
 /** A block with the current values of its target. */
 export interface PlannedBlockView extends PlannedBlockInput {
   id: string;
+  /** The same on every block that shares the target. */
+  targetId: string;
   missCount: number;
 }
 

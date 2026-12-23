@@ -70,8 +70,13 @@ const create = async (call: Caller, input: ProgramInput) => viewOf(await call('P
 const read = async (call: Caller, id: string) => viewOf(await call('GET', `/api/programs/${id}`));
 /** Sends a view back, changed or not. The editor may do the same: what is not input is ignored. */
 const save = async (call: Caller, view: ProgramView) => viewOf(await call('PUT', `/api/programs/${view.id}`, view));
-const act = async (call: Caller, id: string, action: 'activate' | 'deactivate' | 'skip' | 'restart') =>
+const act = async (call: Caller, id: string, action: 'activate' | 'deactivate' | 'restart') =>
   viewOf(await call('POST', `/api/programs/${id}/${action}`));
+const sendSkip = (call: Caller, id: string, plannedWorkoutId: string | null) =>
+  call('POST', `/api/programs/${id}/skip`, { plannedWorkoutId });
+/** Skips whatever is next. */
+const skip = async (call: Caller, id: string) =>
+  viewOf(await sendSkip(call, id, (await read(call, id)).nextPlannedWorkoutId));
 
 /** Where a program stands, such as "week 1, B". */
 function position(view: ProgramView): string {
@@ -85,6 +90,9 @@ async function targetIds(db: Db, view: ProgramView): Promise<string[]> {
   const byBlock = new Map(rows.map((row) => [row.id, row.targetId]));
   return view.plannedWorkouts.flatMap((planned) => planned.blocks.map(({ id }) => byBlock.get(id)!));
 }
+
+/** The weight of the first block of each planned workout. */
+const weights = (view: ProgramView) => view.plannedWorkouts.map((planned) => planned.blocks[0].values.weightG);
 
 /** Writes a target the way a finished workout does. */
 async function setTarget(db: Db, targetId: string, change: Partial<TargetState>): Promise<void> {
@@ -117,7 +125,12 @@ describe('creating and reading programs', () => {
       plannedWorkouts: input.plannedWorkouts.map((planned) => ({
         ...planned,
         id: expect.any(String),
-        blocks: planned.blocks.map((sent) => ({ ...sent, id: expect.any(String), missCount: 0 })),
+        blocks: planned.blocks.map((sent) => ({
+          ...sent,
+          id: expect.any(String),
+          targetId: expect.any(String),
+          missCount: 0,
+        })),
       })),
     });
     expect(await read(ana, created.id)).toEqual(created);
@@ -170,7 +183,7 @@ describe("another person's program", () => {
       ['DELETE', url],
       ['POST', `${url}/activate`],
       ['POST', `${url}/deactivate`],
-      ['POST', `${url}/skip`],
+      ['POST', `${url}/skip`, { plannedWorkoutId: view.plannedWorkouts[0].id }],
       ['POST', `${url}/restart`],
     ] as const;
     for (const [method, path, payload] of calls) {
@@ -215,6 +228,8 @@ describe('shared targets', () => {
     const [a, , b] = await targetIds(db, view);
     expect(b).toBe(a);
     expect(await db.$count(targets)).toBe(2);
+    // The view says which blocks share one.
+    expect(view.plannedWorkouts.map((planned) => planned.blocks.at(-1)!.targetId)).toEqual([a, a]);
   });
 
   it.each([
@@ -244,10 +259,10 @@ describe('shared targets', () => {
     expect(b).not.toBe(a);
   });
 
-  it('take the weight of the first block in program order', async () => {
+  it('start with the first weight that is given', async () => {
     const { ana } = await setUp();
-    const view = await create(ana, program([[squat(60_000)], [squat(80_000)]]));
-    expect(view.plannedWorkouts.map((planned) => planned.blocks[0].values.weightG)).toEqual([60_000, 60_000]);
+    const view = await create(ana, program([[squat(null)], [squat(60_000)], [squat(80_000)]]));
+    expect(weights(view)).toEqual([60_000, 60_000, 60_000]);
   });
 
   it('refuse different steps', async () => {
@@ -285,25 +300,121 @@ describe('changing a program', () => {
     }
   });
 
-  it('keeps the target when all its days change alike', async () => {
+  it('gives days that change alike one new target together', async () => {
     const { db, ana } = await setUp();
     const view = await create(ana, program([[squat()], [squat()]]));
-    const before = await targetIds(db, view);
     for (const planned of view.plannedWorkouts) planned.blocks[0].values = reps(3, 5, 5, 60_000);
-    expect(await targetIds(db, await save(ana, view))).toEqual(before);
+    const [a, b] = await targetIds(db, await save(ana, view));
+    expect(b).toBe(a);
+    expect(await db.$count(targets)).toBe(1);
   });
 
-  it('joins two targets that become the same, keeping the first and removing the other', async () => {
-    const { db, ana } = await setUp();
-    const view = await create(ana, program([[squat()], [block('barbell-squat', reps(3, 8, 12, 40_000))]]));
-    const [first] = await targetIds(db, view);
-    Object.assign(view.plannedWorkouts[1].blocks[0], squat(40_000));
+  it('puts a changed block on the target that already has its scheme, wherever that is', async () => {
+    for (const changed of [0, 1]) {
+      const { db, ana } = await setUp();
+      const days = [[squat()], [squat()]];
+      days[changed] = [block('barbell-squat', reps(3, 8, 12, 40_000))];
+      const view = await create(ana, program(days));
+      const kept = (await targetIds(db, view))[1 - changed];
+      await setTarget(db, kept, { missCount: 2 });
+      const edited = await read(ana, view.id);
+      Object.assign(edited.plannedWorkouts[changed].blocks[0], squat(null));
 
-    const saved = await save(ana, view);
+      const saved = await save(ana, edited);
 
-    expect(await targetIds(db, saved)).toEqual([first, first]);
-    expect(saved.plannedWorkouts[1].blocks[0].values.weightG).toBe(60_000);
-    expect(await db.$count(targets)).toBe(1);
+      expect(await targetIds(db, saved)).toEqual([kept, kept]);
+      expect(weights(saved)).toEqual([60_000, 60_000]);
+      expect(saved.plannedWorkouts[changed].blocks[0].missCount).toBe(2);
+      expect(await db.$count(targets)).toBe(1);
+    }
+  });
+
+  describe('when the rules have made two targets identical', () => {
+    const plank = (seconds: number, weightG: number, stepG = 2500) =>
+      block('front-plank', hold(3, seconds, weightG), { stepG });
+
+    /** Two planks, the first of which the rules then bring to the length of the second. */
+    async function identical(days: PlannedBlockInput[][]) {
+      const { db, ana } = await setUp();
+      const { id } = await create(ana, program(days));
+      const [first, second] = await targetIds(db, await read(ana, id));
+      await setTarget(db, first, { values: hold(3, 35, 5000), missCount: 1 });
+      await setTarget(db, second, { missCount: 2 });
+      return { db, ana, view: await read(ana, id), first, second };
+    }
+
+    it.each([
+      ['on different days', [[plank(30, 5000)], [plank(35, 10_000)]]],
+      ['on different days, with different steps', [[plank(30, 5000)], [plank(35, 10_000, 1000)]]],
+      ['in one planned workout', [[plank(30, 5000), plank(35, 10_000)]]],
+      ['in one planned workout, with different steps', [[plank(30, 5000), plank(35, 10_000, 1000)]]],
+    ])('leaves both as they are %s', async (_name, days) => {
+      const { ana, view, first, second } = await identical(days);
+      expect(first).not.toBe(second);
+      const saved = await save(ana, { ...view, name: 'Renamed' });
+      expect(saved).toEqual({ ...view, name: 'Renamed', version: view.version + 1 });
+    });
+
+    it('puts a new block on the first of them', async () => {
+      const { db, ana, view, first, second } = await identical([[plank(30, 5000)], [plank(35, 10_000)]]);
+      const body = { ...view, plannedWorkouts: [...view.plannedWorkouts, { name: 'C', blocks: [plank(35, 5000)] }] };
+      const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, body));
+      expect(await targetIds(db, saved)).toEqual([first, second, first]);
+    });
+  });
+
+  it('refuses one target twice in a planned workout, and different steps on one target', async () => {
+    const { ana } = await setUp();
+    const view = await create(ana, program([[squat(), bench()], [squat()]]));
+    const url = `/api/programs/${view.id}`;
+    const [a, b] = view.plannedWorkouts;
+    const moved = { ...view, plannedWorkouts: [{ ...a, blocks: [...a.blocks, ...b.blocks] }] };
+    expect(answer(await ana('PUT', url, moved))).toEqual([400, { error: 'duplicate_block' }]);
+    const otherStep = { ...b, blocks: [{ ...b.blocks[0], stepG: 5000 }] };
+    expect(answer(await ana('PUT', url, { ...view, plannedWorkouts: [a, otherStep] }))).toEqual(VALIDATION);
+  });
+
+  describe('of the weight on a shared target', () => {
+    /** Two days that share a target the rules took to 70 kg with one miss. */
+    async function sharing() {
+      const { db, ana } = await setUp();
+      const { id } = await create(ana, program([[squat()], [squat()]]));
+      const [target] = await targetIds(db, await read(ana, id));
+      await setTarget(db, target, { values: reps(5, 5, 5, 70_000), missCount: 1 });
+      return { ana, view: await read(ana, id) };
+    }
+
+    it.each<[string, Array<number | null>, number | null, number]>([
+      ['the first day only', [80_000, 70_000], 80_000, 0],
+      ['the second day only', [70_000, 80_000], 80_000, 0],
+      ['both days, differently', [75_000, 80_000], 75_000, 0],
+      ['neither day', [70_000, 70_000], 70_000, 1],
+      ['one day, to no weight', [null, 70_000], 70_000, 1],
+      ['both days, to no weight', [null, null], null, 0],
+      ['one day, with the other cleared', [null, 80_000], 80_000, 0],
+    ])('counts when it changes on %s', async (_name, sent, weightG, missCount) => {
+      const { ana, view } = await sharing();
+      sent.forEach((weight, day) => (view.plannedWorkouts[day].blocks[0].values.weightG = weight));
+      const saved = await save(ana, view);
+      expect(weights(saved)).toEqual([weightG, weightG]);
+      expect(saved.plannedWorkouts.map((planned) => planned.blocks[0].missCount)).toEqual([missCount, missCount]);
+    });
+
+    it('counts when a day that joins brings another weight', async () => {
+      const { ana, view } = await sharing();
+      const days = [...view.plannedWorkouts, { name: 'C', blocks: [squat(40_000)] }];
+      const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, { ...view, plannedWorkouts: days }));
+      expect(weights(saved)).toEqual([40_000, 40_000, 40_000]);
+    });
+
+    it.each([0, 2])('keeps an earned weight when a day without one is added at place %i', async (place) => {
+      const { ana, view } = await sharing();
+      const days: ProgramInput['plannedWorkouts'] = [...view.plannedWorkouts];
+      days.splice(place, 0, { name: 'C', blocks: [squat(null)] });
+      const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, { ...view, plannedWorkouts: days }));
+      expect(weights(saved)).toEqual([70_000, 70_000, 70_000]);
+      expect(saved.plannedWorkouts[place].blocks[0].missCount).toBe(1);
+    });
   });
 
   it('gives a block with another exercise a new target', async () => {
@@ -410,7 +521,7 @@ describe('changing a program', () => {
     const view = await create(ana, program([[squat()]], { weeks: 1 }));
     expect(await save(ana, { ...view, name: 'Renamed' })).toMatchObject({ name: 'Renamed', status: 'inactive' });
     await act(ana, view.id, 'activate');
-    const finished = await act(ana, view.id, 'skip');
+    const finished = await skip(ana, view.id);
     expect(await save(ana, { ...finished, weeks: 5 })).toMatchObject({ weeks: 5, status: 'finished' });
   });
 });
@@ -548,19 +659,25 @@ describe('the position in a program', () => {
     const { ana } = await setUp();
     const { id } = await create(ana, abc());
     const positions = [position(await act(ana, id, 'activate'))];
-    for (let i = 0; i < 5; i++) positions.push(position(await act(ana, id, 'skip')));
+    for (let i = 0; i < 5; i++) positions.push(position(await skip(ana, id)));
     expect(positions).toEqual(['week 1, A', 'week 1, B', 'week 1, C', 'week 2, A', 'week 2, B', 'week 2, C']);
 
-    const finished = await act(ana, id, 'skip');
+    const finished = await skip(ana, id);
     expect(finished).toMatchObject({ status: 'finished', week: 2, nextPlannedWorkoutId: null });
   });
 
-  it('moves once for each of two skips at the same moment', async () => {
+  it('skips once when the same planned workout is skipped twice', async () => {
     const { ana } = await setUp();
     const { id } = await create(ana, abc());
-    await act(ana, id, 'activate');
-    const views = await Promise.all([act(ana, id, 'skip'), act(ana, id, 'skip')]);
-    expect(views.map(position).sort()).toEqual(['week 1, B', 'week 1, C']);
+    const { nextPlannedWorkoutId: a } = await act(ana, id, 'activate');
+
+    const responses = await Promise.all([sendSkip(ana, id, a), sendSkip(ana, id, a)]);
+
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 409]);
+    const refused = responses.find((response) => response.statusCode === 409)!;
+    expect(refused.json()).toEqual({ error: 'program_changed' });
+    expect(position(await read(ana, id))).toBe('week 1, B');
+    expect(answer(await ana('POST', `/api/programs/${id}/skip`, {}))).toEqual(VALIDATION);
   });
 
   it('goes back to week 1, A on a restart and keeps the current targets', async () => {
@@ -569,7 +686,7 @@ describe('the position in a program', () => {
     await act(ana, view.id, 'activate');
     const [target] = await targetIds(db, view);
     await setTarget(db, target, { values: reps(5, 5, 5, 70_000), missCount: 1 });
-    for (let i = 0; i < 3; i++) await act(ana, view.id, 'skip');
+    for (let i = 0; i < 3; i++) await skip(ana, view.id);
     expect(answer(await ana('POST', `/api/programs/${view.id}/activate`))).toEqual([409, { error: 'program_finished' }]);
 
     const restarted = await act(ana, view.id, 'restart');
@@ -581,16 +698,16 @@ describe('the position in a program', () => {
 
   it('is kept while the program is inactive, when it cannot be skipped', async () => {
     const { ana } = await setUp();
-    const { id } = await create(ana, abc());
+    const { id, plannedWorkouts: days } = await create(ana, abc());
     const notActive = [409, { error: 'program_not_active' }];
-    expect(answer(await ana('POST', `/api/programs/${id}/skip`))).toEqual(notActive);
+    expect(answer(await sendSkip(ana, id, days[0].id))).toEqual(notActive);
     await act(ana, id, 'activate');
-    await act(ana, id, 'skip');
+    await skip(ana, id);
 
     const inactive = await act(ana, id, 'deactivate');
     expect(inactive.status).toBe('inactive');
     expect(position(inactive)).toBe('week 1, B');
-    expect(answer(await ana('POST', `/api/programs/${id}/skip`))).toEqual(notActive);
+    expect(answer(await sendSkip(ana, id, days[1].id))).toEqual(notActive);
 
     const active = await act(ana, id, 'activate');
     expect(active.status).toBe('active');
@@ -607,10 +724,12 @@ describe('the position in a program', () => {
   it('raises the version with every change', async () => {
     const { ana } = await setUp();
     const { id } = await create(ana, abc());
-    const versions: number[] = [];
-    for (const action of ['activate', 'skip', 'deactivate', 'restart'] as const) {
-      versions.push((await act(ana, id, action)).version);
-    }
+    const versions = [
+      (await act(ana, id, 'activate')).version,
+      (await skip(ana, id)).version,
+      (await act(ana, id, 'deactivate')).version,
+      (await act(ana, id, 'restart')).version,
+    ];
     expect(versions).toEqual([2, 3, 4, 5]);
   });
 
@@ -628,7 +747,7 @@ describe('the position in a program', () => {
   async function standingAfter(ana: Caller, skips: number, weeks = 2): Promise<ProgramView> {
     const { id } = await create(ana, abc(weeks));
     let view = await act(ana, id, 'activate');
-    for (let i = 0; i < skips; i++) view = await act(ana, id, 'skip');
+    for (let i = 0; i < skips; i++) view = await skip(ana, id);
     return view;
   }
 
@@ -724,6 +843,12 @@ describe('what finishing a workout uses', () => {
     expect(after.plannedWorkouts[0].blocks[0]).toMatchObject(state);
     expect(after.plannedWorkouts[1].blocks).toMatchObject([state, { ...bench(), missCount: 0 }]);
     expect(await read(ana, other.id)).toEqual(other);
+  });
+
+  it('fails when the target is gone', async () => {
+    const { db } = await setUp();
+    const state: TargetState = { rule: 'weight_every_time', stepG: 2500, values: reps(5, 5, 5), missCount: 0 };
+    await expect(db.transaction((tx) => writeTargetState(tx, randomUUID(), state))).rejects.toThrow(/no target/);
   });
 });
 

@@ -30,7 +30,8 @@ export const TEST_PASSWORD = 'correct horse battery';
 export const COOKIE = '__Host-topgym';
 
 const open: FastifyInstance[] = [];
-afterAll(async () => {
+// After each test, not each file: every app holds connections, and PostgreSQL allows 100.
+afterEach(async () => {
   await Promise.all(open.splice(0).map((app) => app.close()));
 });
 
