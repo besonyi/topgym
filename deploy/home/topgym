@@ -34,4 +34,6 @@ fi
 RELEASE=$(release) || fail "there is no current release yet: $0 use <commit>"
 [[ -f $folder/.env ]] || fail "$folder/.env is missing; see README.md"
 export RELEASE
+# One left over in the shell would make this act on another app's containers.
+unset COMPOSE_PROJECT_NAME
 exec docker compose --env-file "$folder/.env" --file "$folder/current/deploy/home/compose.yaml" "$@"

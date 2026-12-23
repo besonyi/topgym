@@ -167,7 +167,8 @@ docker image ls --filter reference=topgym-api --filter reference=topgym-web --fi
 ```
 Show which one is current, and all there are, with the newest first.
 
-For each one that is older than the last two:
+For each one that is older than those two, and never the one that `readlink current` shows, whatever its
+age:
 
 ```sh
 rm -r releases/<commit>
