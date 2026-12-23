@@ -83,22 +83,14 @@ describe('the exercise list', () => {
   });
 });
 
-describe('the exercise picker', () => {
-  it('gives the picked exercise, and only those of the kind that is asked for', async () => {
-    fakeApi({ 'GET /api/exercises': { exercises: LIST } });
-    const onPick = vi.fn();
-    const user = userEvent.setup();
-    const client = createQueryClient();
-    const picker = (kind?: 'hold') => (
-      <QueryClientProvider client={client}>
-        <ExercisePicker onPick={onPick} kind={kind} />
-      </QueryClientProvider>
-    );
-    const { rerender } = render(picker());
-    await user.click(await screen.findByRole('button', { name: /Pull-Up/ }));
-    expect(onPick).toHaveBeenCalledWith(PULL_UP);
-    rerender(picker('hold'));
-    expect(screen.getByText('1 exercise')).toBeVisible();
-    expect(screen.getByRole('button', { name: /Plank/ })).toBeVisible();
-  });
+it('gives the exercise that is picked', async () => {
+  fakeApi({ 'GET /api/exercises': { exercises: LIST } });
+  const onPick = vi.fn();
+  render(
+    <QueryClientProvider client={createQueryClient()}>
+      <ExercisePicker onPick={onPick} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: /Pull-Up/ }));
+  expect(onPick).toHaveBeenCalledWith(PULL_UP);
 });

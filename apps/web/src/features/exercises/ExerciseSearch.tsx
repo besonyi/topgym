@@ -29,19 +29,17 @@ export interface SearchProps {
 }
 
 interface ExerciseSearchProps extends SearchProps {
-  /** Leaves out what it returns false for. Give the same function each time. */
-  only?: (exercise: ExerciseSummary) => boolean;
   /** One entry of the list, with the exercise's id as its key. */
   row: (exercise: ExerciseSummary) => ReactNode;
 }
 
 /** The exercises, to search and to filter. */
-export function ExerciseSearch({ search, onSearch, only = isOffered, row }: ExerciseSearchProps) {
+export function ExerciseSearch({ search, onSearch, row }: ExerciseSearchProps) {
   const { t } = useTranslation();
   const { data, error, isFetching, refetch } = useQuery(queries.exercises);
   const { filter, limit } = search;
 
-  const list = useMemo(() => data?.filter((exercise) => isOffered(exercise) && only(exercise)) ?? [], [data, only]);
+  const list = useMemo(() => data?.filter(isOffered) ?? [], [data]);
   const found = useMemo(() => searchExercises(list, filter), [list, filter]);
   const choices = useMemo(() => {
     const sorted = (names: string[]) => [...new Set(names)].sort();

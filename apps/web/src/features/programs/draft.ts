@@ -116,8 +116,6 @@ function sharers(draft: Draft, { key }: DraftBlock): DraftBlock[] {
   return groupsOf(draft).find(({ blocks }) => blocks.some(isIt))?.blocks.filter((block) => !isIt(block)) ?? [];
 }
 
-export const sharesTarget = (draft: Draft, block: DraftBlock): boolean => sharers(draft, block).length > 0;
-
 /** Another block on the target of this one, if there is any. */
 export const sharerOf = (draft: Draft, block: DraftBlock): DraftBlock | undefined => sharers(draft, block)[0];
 

@@ -17,7 +17,7 @@ import {
   removePlannedWorkout,
   renamePlannedWorkout,
   sameContents,
-  sharesTarget,
+  sharerOf,
   type Draft,
   type DraftBlock,
 } from './draft';
@@ -89,7 +89,7 @@ describe('planned workouts', () => {
     const [first, copy] = after.plannedWorkouts;
     expect([copy.id, copy.blocks[0].id]).toEqual([undefined, undefined]);
     expect(copy.blocks[0].key).not.toBe(first.blocks[0].key);
-    expect(sharesTarget(after, copy.blocks[0])).toBe(true);
+    expect(sharerOf(after, copy.blocks[0])).toBeDefined();
     expect(daysSharing(after, copy.blocks[0])).toEqual(['A']);
   });
 });
@@ -106,10 +106,10 @@ describe('blocks', () => {
 describe('sharing a target', () => {
   it('follows exercise, rule and scheme in a new program', () => {
     let draft = add(add(addPlannedWorkout(newDraft('Day A'), 'Day B'), 0), 1);
-    expect(sharesTarget(draft, at(draft, 0))).toBe(true);
+    expect(sharerOf(draft, at(draft, 0))).toBeDefined();
     expect(daysSharing(draft, at(draft, 0))).toEqual(['Day B']);
     draft = change(draft, 1, {}, { sets: 4 });
-    expect(sharesTarget(draft, at(draft, 0))).toBe(false);
+    expect(sharerOf(draft, at(draft, 0))).toBeUndefined();
     expect(daysSharing(draft, at(draft, 0))).toEqual([]);
   });
 
@@ -126,7 +126,7 @@ describe('sharing a target', () => {
     const after = change(before, 1, {}, { repsHigh: 10, weightG: 50_000 } as Partial<TargetValues>);
     expect(weights(after)).toEqual([60_000, 50_000, 60_000]);
     expect(daysSharing(after, at(after, 0))).toEqual(['C']);
-    expect(sharesTarget(after, at(after, 1))).toBe(false);
+    expect(sharerOf(after, at(after, 1))).toBeUndefined();
     // And begins again when it is changed back.
     const back = change(after, 1, {}, { repsHigh: 12, weightG: 60_000 } as Partial<TargetValues>);
     expect(daysSharing(back, at(back, 1))).toEqual(['A', 'C']);
@@ -134,7 +134,7 @@ describe('sharing a target', () => {
 
   it('is not begun by targets that only became equal', () => {
     const draft = draftOf(saved({ target: 't1' }, { target: 't2', values: reps(3, 8, 12, 50_000) }));
-    expect(sharesTarget(draft, at(draft, 0))).toBe(false);
+    expect(sharerOf(draft, at(draft, 0))).toBeUndefined();
     expect(weights(change(draft, 0, {}, { weightG: 70_000 }))).toEqual([70_000, 50_000]);
   });
 
