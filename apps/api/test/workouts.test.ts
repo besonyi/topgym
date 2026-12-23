@@ -108,7 +108,7 @@ describe('starting a workout', () => {
 
   it('needs an active program', async () => {
     const { ana } = await setUp();
-    const inactive = ok<ProgramView>(await ana('POST', '/api/programs', program([[squat()]])));
+    const inactive = ok<ProgramView>(await ana('POST', '/api/programs', { ...program([[squat()]]), id: randomUUID() }));
     const done = await activate(ana, program([[squat()]], { weeks: 1 }));
     ok(await ana('POST', `/api/programs/${done.id}/skip`, { plannedWorkoutId: done.nextPlannedWorkoutId, week: 1 }));
     for (const { id } of [inactive, done]) {

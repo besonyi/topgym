@@ -1,4 +1,4 @@
-import type { ProgramInput, ProgramUpdate, ProgramView, SkipInput, TargetState } from '@topgym/shared';
+import type { NewProgramInput, ProgramUpdate, ProgramView, SkipInput, TargetState } from '@topgym/shared';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { plannedBlocks, plannedWorkouts, programs, targets } from '../db/schema';
@@ -85,11 +85,17 @@ export async function raiseVersion(tx: Tx, programId: string): Promise<void> {
   await setProgram(tx, programId, {});
 }
 
-export function createProgram(db: Db, personId: string, input: ProgramInput): Promise<ProgramView> {
+/** Asked again with the same id, it answers with the program as it is; 404 if that is someone else's. */
+export function createProgram(db: Db, personId: string, input: NewProgramInput): Promise<ProgramView> {
   return db.transaction(async (tx) => {
-    const { name, weeks } = input;
-    const [{ id }] = await tx.insert(programs).values({ personId, name, weeks }).returning({ id: programs.id });
-    await writeContents(tx, await planContents(tx, id, input, []));
+    const { id, name, weeks } = input;
+    // Waits for a request with this id that is still being answered.
+    const created = await tx
+      .insert(programs)
+      .values({ id, personId, name, weeks })
+      .onConflictDoNothing({ target: programs.id })
+      .returning({ id: programs.id });
+    if (created.length > 0) await writeContents(tx, await planContents(tx, id, input, []));
     return getProgram(tx, personId, id);
   });
 }

@@ -1,5 +1,5 @@
 import {
-  programInputSchema,
+  newProgramSchema,
   programUpdateSchema,
   skipSchema,
   type ProgramList,
@@ -39,7 +39,7 @@ export function registerProgramRoutes(app: FastifyInstance): void {
 
   app.post('/api/programs', PROGRAM_BODY, async (request): Promise<ProgramView> => {
     const person = await requirePerson(request);
-    return createProgram(db, person.id, programInputSchema.parse(request.body));
+    return createProgram(db, person.id, newProgramSchema.parse(request.body));
   });
 
   app.get('/api/programs/:id', async (request): Promise<ProgramView> => {

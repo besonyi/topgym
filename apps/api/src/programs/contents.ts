@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
+  groupByTarget,
   TARGET_LIMITS,
   type PlannedBlockInput,
   type ProgramInput,
+  type TargetGroup,
   type TargetNumber,
   type TargetValues,
 } from '@topgym/shared';
@@ -24,56 +26,16 @@ interface HeldBlock {
 
 const invalid = () => new AppError(400, 'validation');
 
-/** What a new or changed block must have in common with a target to share it. */
-function schemeOf({ exerciseId, rule, values }: Pick<PlannedBlockInput, 'exerciseId' | 'rule' | 'values'>): string {
-  const amount = values.kind === 'hold' ? [values.seconds] : [values.repsLow, values.repsHigh];
-  return JSON.stringify([exerciseId, rule, values.kind, values.sets, ...amount]);
-}
-
-interface SharedTarget {
+interface SharedTarget extends TargetGroup<PlacedBlock, TargetRow> {
   id: string;
-  /** The target as it was stored; none for a new one. */
-  kept?: TargetRow;
-  /** The blocks that already had this target. */
-  keepers: PlacedBlock[];
-  /** Every block on this target, in program order. */
-  blocks: PlacedBlock[];
 }
 
-/**
- * Which blocks share which target. `blocks` are in program order, and `before` holds the target
- * each one had. A block that still fits its target keeps it, even if the rules have made another
- * one identical. Only a new or changed block looks for a match: a kept target first, then others
- * like itself.
- */
-export function shareTargets(blocks: PlacedBlock[], before: Map<string, TargetRow>): SharedTarget[] {
-  const kept = new Map<string, SharedTarget>();
-  const targetOf = new Map<PlacedBlock, SharedTarget>();
-  for (const block of blocks) {
-    const row = before.get(block.id);
-    if (!row || schemeOf(row) !== schemeOf(block)) continue;
-    const target = kept.get(row.id) ?? { id: row.id, kept: row, keepers: [], blocks: [] };
-    target.keepers.push(block);
-    kept.set(row.id, target);
-    targetOf.set(block, target);
-  }
-
-  const byScheme = new Map<string, SharedTarget>();
-  for (const target of kept.values()) {
-    const scheme = schemeOf(target.kept!);
-    if (!byScheme.has(scheme)) byScheme.set(scheme, target);
-  }
-  const all = new Set(kept.values());
-  for (const block of blocks) {
-    const scheme = schemeOf(block);
-    const fresh = { id: randomUUID(), keepers: [], blocks: [] };
-    const target: SharedTarget = targetOf.get(block) ?? byScheme.get(scheme) ?? fresh;
-    if (!byScheme.has(scheme)) byScheme.set(scheme, target);
-    target.blocks.push(block);
-    all.add(target);
-  }
-  return [...all];
-}
+/** Which blocks share which target. `blocks` are in program order, and `before` holds the target each one had. */
+export const shareTargets = (blocks: PlacedBlock[], before: Map<string, TargetRow>): SharedTarget[] =>
+  groupByTarget(blocks, (block) => before.get(block.id)).map((group) => ({
+    ...group,
+    id: group.kept?.id ?? randomUUID(),
+  }));
 
 /**
  * The weight of a target. A new one starts with the first weight given. On a kept one only the

@@ -22,7 +22,10 @@ function viewOf(response: LightMyRequestResponse): ProgramView {
   return response.json();
 }
 
-const create = async (call: Caller, input: ProgramInput) => viewOf(await call('POST', '/api/programs', input));
+/** Asks for a new program, as the browser does: with an id of its own making. */
+const post = (call: Caller, input: ProgramInput, id: string = randomUUID()) =>
+  call('POST', '/api/programs', { ...input, id });
+const create = async (call: Caller, input: ProgramInput) => viewOf(await post(call, input));
 const read = async (call: Caller, id: string) => viewOf(await call('GET', `/api/programs/${id}`));
 /** Sends a view back, changed or not. The editor may do the same: what is not input is ignored. */
 const save = async (call: Caller, view: ProgramView) => viewOf(await call('PUT', `/api/programs/${view.id}`, view));
@@ -92,6 +95,48 @@ describe('creating and reading programs', () => {
       })),
     });
     expect(await read(ana, created.id)).toEqual(created);
+  });
+
+  it('needs an id from the browser', async () => {
+    const { db, ana } = await setUp();
+    for (const id of [undefined, 'program-1']) {
+      expect(answer(await ana('POST', '/api/programs', { ...abc(), id }))).toEqual(VALIDATION);
+    }
+    expect(await db.$count(programs)).toBe(0);
+  });
+
+  it('creates a program once, however often it is asked with the same id', async () => {
+    const { db, ana } = await setUp();
+    const id = randomUUID();
+    const created = viewOf(await post(ana, abc(), id));
+    expect(created.id).toBe(id);
+    const active = await act(ana, id, 'activate');
+    const before = await everything(db);
+
+    // The answer was lost, so it is sent again; the program is not made or changed a second time.
+    expect(viewOf(await post(ana, abc(), id.toUpperCase()))).toEqual(active);
+    expect(viewOf(await post(ana, program([[bench()]], { name: 'Arms' }), id))).toEqual(active);
+    expect(await everything(db)).toEqual(before);
+  });
+
+  it('creates it once when it is asked twice at the same moment', async () => {
+    const { db, ana } = await setUp();
+    const id = randomUUID();
+    const answers = await Promise.all(Array.from({ length: 4 }, () => post(ana, abc(), id)));
+    const [first, ...others] = answers.map(viewOf);
+    for (const other of others) expect(other).toEqual(first);
+    expect(first.plannedWorkouts).toHaveLength(3);
+    expect(await db.$count(programs)).toBe(1);
+    expect(await db.$count(plannedWorkouts)).toBe(3);
+  });
+
+  it('answers 404 when the id is that of someone else', async () => {
+    const { app, db, ana } = await setUp();
+    const bob = await signIn(app, 'bob');
+    const { id } = await create(ana, abc());
+    const before = await everything(db);
+    expect(answer(await post(bob, abc(), id))).toEqual([404, { error: 'not_found' }]);
+    expect(await everything(db)).toEqual(before);
   });
 
   it('lists your own programs by name', async () => {
@@ -167,8 +212,8 @@ describe("another person's program", () => {
         expect(answer(await bob('PUT', `/api/programs/${own.id}`, body)), whose).toEqual(VALIDATION);
       }
     }
-    // A new program has no ids yet.
-    expect(answer(await bob('POST', '/api/programs', hers))).toEqual(VALIDATION);
+    // The contents of a new program have no ids yet.
+    expect(answer(await post(bob, hers))).toEqual(VALIDATION);
     expect(await everything(db)).toEqual(before);
   });
 
@@ -226,13 +271,13 @@ describe('shared targets', () => {
   it('refuse different steps', async () => {
     const { ana } = await setUp();
     const input = program([[squat()], [squat(60_000, { stepG: 5000 })]]);
-    expect(answer(await ana('POST', '/api/programs', input))).toEqual(VALIDATION);
+    expect(answer(await post(ana, input))).toEqual(VALIDATION);
   });
 
   it('refuse the same scheme twice in one planned workout', async () => {
     const { ana } = await setUp();
     const input = program([[squat(60_000), bench(), squat(80_000)]]);
-    expect(answer(await ana('POST', '/api/programs', input))).toEqual([400, { error: 'duplicate_block' }]);
+    expect(answer(await post(ana, input))).toEqual([400, { error: 'duplicate_block' }]);
   });
 });
 
@@ -527,7 +572,7 @@ describe('what a program may hold', () => {
     ['a block with an id', one({ id: randomUUID() })],
   ])('refuses %s', async (_name, input) => {
     const { db, ana } = await setUp();
-    expect(answer(await ana('POST', '/api/programs', input))).toEqual(VALIDATION);
+    expect(answer(await post(ana, input))).toEqual(VALIDATION);
     expect(await db.$count(programs)).toBe(0);
   });
 
@@ -538,7 +583,7 @@ describe('what a program may hold', () => {
     ['a hold on an exercise measured by distance and time', block('steady-state-ride', hold(3, 45))],
   ])('refuses %s', async (_name, wrong) => {
     const { ana } = await setUp();
-    const response = await ana('POST', '/api/programs', program([[wrong]]));
+    const response = await post(ana, program([[wrong]]));
     expect(answer(response)).toEqual([400, { error: 'measure_mismatch' }]);
   });
 
@@ -842,7 +887,7 @@ describe('request size', () => {
   it('has its own limit on programs', async () => {
     const { app, ana } = await setUp();
     expect(app.initialConfig.bodyLimit).toBe(64 * 1024);
-    const response = await ana('POST', '/api/programs', { ...abc(), padding: 'x'.repeat(256 * 1024) });
+    const response = await ana('POST', '/api/programs', { ...abc(), id: randomUUID(), padding: 'x'.repeat(256 * 1024) });
     expect(answer(response)).toEqual([413, { error: 'validation' }]);
   });
 });

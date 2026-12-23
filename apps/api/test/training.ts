@@ -30,7 +30,7 @@ export function ok<T>(response: LightMyRequestResponse): T {
 
 export const readProgram = async (call: Caller, id: string) => ok<ProgramView>(await call('GET', `/api/programs/${id}`));
 export async function activate(call: Caller, input: ProgramInput): Promise<ProgramView> {
-  const { id } = ok<ProgramView>(await call('POST', '/api/programs', input));
+  const { id } = ok<ProgramView>(await call('POST', '/api/programs', { ...input, id: randomUUID() }));
   return ok(await call('POST', `/api/programs/${id}/activate`));
 }
 

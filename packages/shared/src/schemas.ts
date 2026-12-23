@@ -140,10 +140,14 @@ const programShape = (values: ReturnType<typeof targetValues>) => ({
     .max(14),
 });
 
-/** A new program. */
+/** What a person enters for a program. */
 export const programInputSchema = z.object(programShape(targetValues(limited)));
 export type ProgramInput = z.infer<typeof programInputSchema>;
 export type PlannedBlockInput = ProgramInput['plannedWorkouts'][number]['blocks'][number];
+
+/** A new program. The phone makes the id, so that a retry cannot create it twice. */
+export const newProgramSchema = programInputSchema.extend({ id: z.uuid().toLowerCase() });
+export type NewProgramInput = z.infer<typeof newProgramSchema>;
 
 /**
  * A changed program, with the version it was based on. Its target numbers are not held to
