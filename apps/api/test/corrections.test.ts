@@ -317,6 +317,25 @@ describe('a correction that changes a target', () => {
     expect(await all.squatTarget()).toEqual(target(65_000));
   });
 
+  it('raises the target of the workout in progress, whose sets so far then fall short', async () => {
+    const all = await squats();
+    const { ana, view } = all;
+    const first = await all.train(times(4));
+    const workout = await start(ana, view.id);
+    await logAll(ana, workout, 0, FIVE);
+    // The set that was forgotten: with it, the first workout was a hit.
+    ok(await put(ana, first.id, randomUUID(), aSet(first.blockId, { position: 4 })));
+    expect((await current(ana))!.blocks[0].target).toEqual(squatAt(62_500));
+
+    expect((await finish(ana, workout.id)).changes[0]).toMatchObject({
+      outcome: 'miss',
+      before: squatAt(62_500),
+      after: squatAt(62_500),
+      misses: 1,
+    });
+    expect(await all.squatTarget()).toEqual(target(62_500, 1));
+  });
+
   it('reaches a block in progress that is swapped for today, for when it is swapped back', async () => {
     const all = await squats();
     const { ana, view } = all;

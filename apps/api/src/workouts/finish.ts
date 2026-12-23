@@ -94,9 +94,10 @@ async function applyResults(tx: Tx, workoutId: string): Promise<void> {
 
 /**
  * Judges a block of a finished workout again after a change to its sets. The target follows only
- * if it is still what this workout made it and no later workout had a result for it; otherwise the
- * recorded change stays too. The caller must already hold the workout's lock, which includes that
- * of its program: every other workout with this target needs it to start or to change.
+ * if it is what this workout made it, also after a change by hand and back, and no later workout
+ * had a result for it; otherwise the recorded change stays too. The caller must already hold the
+ * workout's lock, which includes that of its program: every other workout with this target needs it
+ * to start or to change.
  */
 export async function correctResult(tx: Tx, workout: WorkoutRow, blockId: string): Promise<void> {
   const [found] = await tx
@@ -108,7 +109,7 @@ export async function correctResult(tx: Tx, workout: WorkoutRow, blockId: string
     .where(eq(targetChanges.workoutBlockId, blockId));
   if (!found) return;
   const { change, block, exercise, target } = found;
-  // Without a result, the target was left as it was: as copied, or as changed by hand since.
+  // Without a result there was nothing to judge, so what it is judged by now is what was copied.
   const hadResult = change.outcome !== 'none';
   const before = hadResult ? change.before : block.targetSnapshot;
   const current = snapshotOf(target);
@@ -127,8 +128,9 @@ export async function correctResult(tx: Tx, workout: WorkoutRow, blockId: string
 
 /**
  * Gives a corrected target to what was copied from it after this workout, so that the correction
- * is not taken for a change by hand: the workout in progress, and those finished later, none of
- * which had a result for it. A copy that differs from what the target was stays as it is.
+ * is not taken for a change by hand: the workout in progress, also if it has sets already, which
+ * are then judged by the corrected target, and the workouts finished later, none of which had a
+ * result for it. Only a copy that is equal to what the target was follows; any other stays as it is.
  */
 async function passOn(tx: Tx, targetId: string, workout: WorkoutRow, from: TargetState, to: TargetState): Promise<void> {
   const ownExercise = eq(workoutBlocks.exerciseId, workoutBlocks.originalExerciseId);
