@@ -45,7 +45,14 @@ export function SetEntry({ block, exercise, form, errors, onChange }: SetEntryPr
           )}
         </dl>
       </div>
-      <SetFields exercise={exercise} form={form} errors={errors} onChange={onChange} explain={isFirst} />
+      <SetFields
+        exercise={exercise}
+        stepG={block.stepG}
+        form={form}
+        errors={errors}
+        onChange={onChange}
+        explain={isFirst}
+      />
     </>
   );
 }

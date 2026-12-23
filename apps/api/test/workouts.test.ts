@@ -52,8 +52,8 @@ describe('starting a workout', () => {
       startedAt: '2026-12-23T10:00:00.000Z',
       finishedAt: null,
       blocks: [
-        { ...common, exerciseId: 'barbell-squat', restSeconds: 90, target: reps(5, 5, 5, 60_000) },
-        { ...common, exerciseId: 'barbell-bench-press', restSeconds: 120, target: reps(3, 8, 12, 40_000) },
+        { ...common, exerciseId: 'barbell-squat', restSeconds: 90, target: reps(5, 5, 5, 60_000), stepG: 2500 },
+        { ...common, exerciseId: 'barbell-bench-press', restSeconds: 120, target: reps(3, 8, 12, 40_000), stepG: 2500 },
       ],
     });
     expect(await current(ana)).toEqual(workout);
@@ -478,6 +478,7 @@ describe('the blocks of a workout', () => {
         restSeconds: 90,
         swapped: false,
         target: null,
+        stepG: null,
         lastSets: [],
         sets: [],
       },
@@ -604,7 +605,7 @@ describe('a swap for today', () => {
     const { program: view, workout } = await startWith(ana, squat(), bench());
     const swapped = ok<WorkoutView>(await swap(ana, workout, 0, 'push-up'));
     expect(swapped.blocks).toEqual([
-      { ...workout.blocks[0], exerciseId: 'push-up', swapped: true, target: null },
+      { ...workout.blocks[0], exerciseId: 'push-up', swapped: true, target: null, stepG: null },
       workout.blocks[1],
     ]);
     expect(await current(ana)).toEqual(swapped);
@@ -707,7 +708,7 @@ describe('a permanent swap', () => {
 
     const exerciseId = 'dumbbell-bench-press';
     expect(swapped.blocks).toEqual([
-      { ...workout.blocks[0], exerciseId, swapped: false, target: reps(5, 5, 5, null) },
+      { ...workout.blocks[0], exerciseId, swapped: false, target: reps(5, 5, 5, null), stepG: 1000 },
       workout.blocks[1],
     ]);
     const after = await readProgram(ana, view.id);
@@ -787,7 +788,7 @@ describe('a permanent swap', () => {
 
     const permanent = ok<WorkoutView>(await swap(ana, workout, 0, exerciseId, true));
 
-    expect(permanent.blocks).toEqual([{ ...logged.blocks[0], swapped: false, target: reps(5, 5, 5, null) }]);
+    expect(permanent.blocks).toEqual([{ ...logged.blocks[0], swapped: false, target: reps(5, 5, 5, null), stepG: 2500 }]);
     const [planned] = (await readProgram(ana, view.id)).plannedWorkouts[0].blocks;
     expect(planned).toMatchObject({ exerciseId, stepG: 2500, values: reps(5, 5, 5, null), missCount: 0 });
     expect(await db.select().from(workoutBlocks)).toMatchObject([{ targetId: planned.targetId }]);

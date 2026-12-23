@@ -15,6 +15,8 @@ interface SetSheetProps {
   title: string;
   set: SetValues & Pick<SetView, 'warmUp'>;
   exercise: ExerciseSummary;
+  /** The weight step of its target, if it has one. */
+  stepG?: number | null;
   onClose: () => void;
   onSave: (values: SetValues & Pick<SetView, 'warmUp'>) => void;
   /** Not for a set that is only being added. */
@@ -29,7 +31,7 @@ interface SetSheetProps {
 
 /** One logged set, to correct, to mark as a warm-up, or to delete. */
 export function SetSheet(props: SetSheetProps) {
-  const { title, set, exercise, onClose, onSave, onDelete, note, problem, busy } = props;
+  const { title, set, exercise, stepG, onClose, onSave, onDelete, note, problem, busy } = props;
   const { t } = useTranslation();
   const [form, setForm] = useState(() => setFormOf(set, exercise, set.warmUp));
   const [errors, setErrors] = useState<SetErrors>({});
@@ -47,6 +49,7 @@ export function SetSheet(props: SetSheetProps) {
       <div ref={content} className={styles.entry} inert={busy}>
         <SetFields
           exercise={exercise}
+          stepG={stepG}
           form={form}
           errors={errors}
           onChange={(changed) => {

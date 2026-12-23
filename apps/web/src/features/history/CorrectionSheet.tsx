@@ -62,6 +62,7 @@ export function CorrectionSheet({ workoutId, block, exercise, title, set, isNew,
       title={t('history.setOf', { exercise: exercise.nameEn, set: title })}
       set={set}
       exercise={exercise}
+      stepG={block.stepG}
       note={block.target ? t('history.targetNote') : undefined}
       busy={correct.isPending}
       problem={

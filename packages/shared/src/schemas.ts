@@ -291,6 +291,8 @@ export interface ListedBlock {
    * Null on a swapped or added block.
    */
   target: TargetValues | null;
+  /** The weight step of that target, 0 if it goes up by reps only; null without a target. */
+  stepG: number | null;
   sets: SetView[];
 }
 

@@ -112,6 +112,7 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
       title={open.title}
       set={open.set}
       exercise={corrected}
+      stepG={blocks.find(({ id, exerciseId }) => id === open.set.blockId && exerciseId === open.set.exerciseId)?.stepG}
       onClose={close}
       onSave={(values) => {
         saving.save({ ...open.set, ...values });

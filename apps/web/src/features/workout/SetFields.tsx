@@ -8,6 +8,8 @@ import styles from './SetEntry.module.css';
 
 interface SetFieldsProps {
   exercise: ExerciseSummary;
+  /** The weight step of the target; without one, or with 0, the usual one of the exercise counts. */
+  stepG?: number | null;
   form: SetForm;
   errors: SetErrors;
   onChange: (form: SetForm) => void;
@@ -16,7 +18,7 @@ interface SetFieldsProps {
 }
 
 /** The weight and the reps or seconds of one set, large enough to read and hit between two sets. */
-export function SetFields({ exercise, form, errors, onChange, explain }: SetFieldsProps) {
+export function SetFields({ exercise, stepG, form, errors, onChange, explain }: SetFieldsProps) {
   const { t } = useTranslation();
   const { equipment, measure, weightIsAssistance } = exercise;
   const held = isHeld(exercise);
@@ -38,7 +40,7 @@ export function SetFields({ exercise, form, errors, onChange, explain }: SetFiel
           value={form.weight}
           min={SET_LIMITS.weightG.min}
           max={SET_LIMITS.weightG.max / 1000}
-          step={exercise.defaultStepG / 1000}
+          step={(stepG || exercise.defaultStepG) / 1000}
           // Without added weight, an empty field is an answer.
           placeholder={measure === 'weight_reps' ? undefined : '0'}
           hint={hint}

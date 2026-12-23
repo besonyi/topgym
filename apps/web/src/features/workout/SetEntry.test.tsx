@@ -41,6 +41,16 @@ it('changes a value with one tap', async () => {
   expect(onChange).toHaveBeenLastCalledWith({ ...FORM, count: '7' });
 });
 
+it.each([
+  ['the step of its own target', { target: reps(3, 8, 12, 60_000), stepG: 5000 }, '65'],
+  ['the usual step when its target goes up by reps only', { target: reps(3, 8, 12, 60_000), stepG: 0 }, '62.5'],
+  ['the usual step without a target', { target: null, stepG: null }, '62.5'],
+])('changes the weight by %s', async (_step, { target, stepG }, weight) => {
+  const { onChange, user } = open(BENCH, workoutBlock(BENCH.id, target, { stepG }));
+  await user.click(screen.getByRole('button', { name: 'More: Weight, kg' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...FORM, weight });
+});
+
 it('has a weight only where the exercise takes one', () => {
   open(PLANK, workoutBlock(PLANK.id, null));
   expect(screen.getByLabelText('Seconds')).toBeVisible();

@@ -164,6 +164,7 @@ export const workoutBlock = (
   restSeconds: 90,
   swapped: false,
   target,
+  stepG: target && 2500,
   sets: [],
   lastSets: [],
   ...more,

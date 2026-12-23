@@ -58,6 +58,7 @@ export function fakeWorkout(initial: WorkoutView) {
         exerciseId: (body as SwapInput).exerciseId,
         swapped: true,
         target: null,
+        stepG: null,
         lastSets: [],
       }));
     },

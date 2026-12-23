@@ -84,8 +84,9 @@ async function findWorkouts(db: Db | Tx, personId: string, where: SQL | undefine
     if (blocks.at(-1)?.id !== block.id) {
       const { id, exerciseId, restSeconds, originalExerciseId, targetSnapshot } = block;
       const swapped = exerciseId !== originalExerciseId;
-      const target = swapped ? null : (targetSnapshot?.values ?? null);
-      blocks.push({ id, exerciseId, restSeconds, swapped, target, sets: [] });
+      const own = swapped ? null : targetSnapshot;
+      const target = own?.values ?? null;
+      blocks.push({ id, exerciseId, restSeconds, swapped, target, stepG: own?.stepG ?? null, sets: [] });
     }
     if (set) blocks.at(-1)!.sets.push(toSetView(set));
   }
