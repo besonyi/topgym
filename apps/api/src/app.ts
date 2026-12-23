@@ -9,6 +9,7 @@ import { registerExerciseRoutes } from './exercises/routes';
 import { registerCookieRefresh, registerOriginCheck } from './http/auth';
 import { registerErrorHandling } from './http/errors';
 import { registerProgramRoutes } from './programs/routes';
+import { registerWorkoutRoutes } from './workouts/routes';
 
 /** No request the app takes is near this; a route that needs more can raise its own. */
 const BODY_LIMIT = 64 * 1024;
@@ -39,6 +40,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerAdminRoutes(app, signInLimits);
   registerExerciseRoutes(app);
   registerProgramRoutes(app);
+  registerWorkoutRoutes(app);
 
   return app;
 }

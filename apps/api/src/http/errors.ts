@@ -7,7 +7,7 @@ export class AppError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: ErrorCode,
-    public readonly extra: { retryAfterSeconds?: number } = {},
+    public readonly extra: Omit<ErrorBody, 'error'> = {},
   ) {
     super(code);
   }

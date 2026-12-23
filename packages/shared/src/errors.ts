@@ -13,6 +13,9 @@ export const ERROR_CODES = [
   'program_changed',
   'program_finished',
   'program_not_active',
+  'workout_in_progress',
+  'workout_finished',
+  'block_has_sets',
   'rate_limited',
   'internal',
 ] as const;
@@ -23,4 +26,6 @@ export interface ErrorBody {
   error: ErrorCode;
   /** With `rate_limited`: seconds until the next attempt is allowed. */
   retryAfterSeconds?: number;
+  /** With `workout_in_progress`: the workout to continue. */
+  workoutId?: string;
 }

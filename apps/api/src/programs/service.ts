@@ -10,7 +10,7 @@ type ProgramRow = typeof programs.$inferSelect;
 // Reading
 
 /** One row per block. A single statement, so that a program and its contents always match. */
-const blockRows = (db: Db | Tx, where: SQL | undefined) =>
+export const blockRows = (db: Db | Tx, where: SQL | undefined) =>
   db
     .select({ program: programs, planned: plannedWorkouts, block: plannedBlocks, target: targets })
     .from(programs)

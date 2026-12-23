@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { AppError } from './errors';
 
-const idParams = z.object({ id: z.uuid().toLowerCase() });
+const idSchema = z.uuid().toLowerCase();
 
-/** The `:id` of the URL; an id that could not be one is answered like an unknown one. */
-export function idParam(params: unknown): string {
-  const parsed = idParams.safeParse(params);
+/** An id in the URL, `:id` unless named; one that could not be an id is answered like an unknown one. */
+export function idParam(params: unknown, name = 'id'): string {
+  const parsed = idSchema.safeParse((params as Record<string, unknown>)[name]);
   if (!parsed.success) throw new AppError(404, 'not_found');
-  return parsed.data.id;
+  return parsed.data;
 }

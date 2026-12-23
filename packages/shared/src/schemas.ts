@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SetRule } from './rules';
+import type { SetRule, TargetValues } from './rules';
 
 export const LANGUAGES = ['en', 'ro'] as const;
 export const languageSchema = z.enum(LANGUAGES);
@@ -108,11 +108,13 @@ const targetValues = (number: (name: TargetNumber) => z.ZodInt) =>
 /** No control characters; PostgreSQL cannot store all of them. */
 const nameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u);
 
+const exerciseIdSchema = z.string().max(100).regex(/^[a-z0-9-]+$/);
+
 const plannedBlock = (values: ReturnType<typeof targetValues>) =>
   z
     .object({
       id: z.uuid().toLowerCase().optional(),
-      exerciseId: z.string().max(100).regex(/^[a-z0-9-]+$/),
+      exerciseId: exerciseIdSchema,
       restSeconds: z.int().min(0).max(600),
       rule: z.enum(SET_RULES),
       stepG: z.int().min(0).max(50_000),
@@ -188,4 +190,78 @@ export interface ProgramView extends ProgramInput {
 
 export interface ProgramList {
   programs: ProgramView[];
+}
+
+/** The rest of a block that no program gave one. */
+export const DEFAULT_REST_SECONDS = 90;
+
+/** Without a program, a one-off workout. */
+export const startWorkoutSchema = z.object({ programId: z.uuid().toLowerCase().optional() });
+export type StartWorkoutInput = z.infer<typeof startWorkoutSchema>;
+
+/** What a person may log for a set. */
+export const SET_LIMITS = {
+  reps: { min: 0, max: 1000 },
+  seconds: { min: 0, max: 36_000 },
+  weightG: { min: 0, max: 1_000_000 },
+} as const;
+export const MAX_SETS_PER_BLOCK = 50;
+export const MAX_BLOCKS_PER_WORKOUT = 50;
+
+const logged = (name: keyof typeof SET_LIMITS) =>
+  z.int().min(SET_LIMITS[name].min).max(SET_LIMITS[name].max).nullable();
+
+/** A set as it was done. Which of the numbers it has follows from how its exercise is measured. */
+export const setInputSchema = z.object({
+  blockId: z.uuid().toLowerCase(),
+  reps: logged('reps'),
+  seconds: logged('seconds'),
+  weightG: logged('weightG'),
+  warmUp: z.boolean(),
+});
+export type SetInput = z.infer<typeof setInputSchema>;
+
+/** The place of a block in its workout, from 0; past the end means last. */
+const positionSchema = z.int().min(0);
+
+export const addBlockSchema = z.object({ exerciseId: exerciseIdSchema, position: positionSchema });
+export type AddBlockInput = z.infer<typeof addBlockSchema>;
+
+export const moveBlockSchema = z.object({ position: positionSchema });
+export type MoveBlockInput = z.infer<typeof moveBlockSchema>;
+
+/** `permanent` changes the program too. */
+export const swapSchema = z.object({ exerciseId: exerciseIdSchema, permanent: z.boolean() });
+export type SwapInput = z.infer<typeof swapSchema>;
+
+export interface SetView {
+  id: string;
+  reps: number | null;
+  seconds: number | null;
+  weightG: number | null;
+  warmUp: boolean;
+  loggedAt: string;
+}
+
+export interface WorkoutBlockView {
+  id: string;
+  exerciseId: string;
+  restSeconds: number;
+  /** Whether today's exercise is another than the block came with. */
+  swapped: boolean;
+  /** As it was when the workout started; null on a swapped or added block. */
+  target: TargetValues | null;
+  /** The working sets of this exercise in the latest finished workout that has any. */
+  lastSets: SetView[];
+  sets: SetView[];
+}
+
+export interface WorkoutView {
+  id: string;
+  /** That of the planned workout; empty for a one-off workout. */
+  name: string;
+  programId: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  blocks: WorkoutBlockView[];
 }

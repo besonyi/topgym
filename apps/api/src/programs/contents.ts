@@ -25,7 +25,7 @@ interface HeldBlock {
 const invalid = () => new AppError(400, 'validation');
 
 /** What a new or changed block must have in common with a target to share it. */
-function schemeOf({ exerciseId, rule, values }: Pick<PlannedBlockInput, 'exerciseId' | 'rule' | 'values'>): string {
+export function schemeOf({ exerciseId, rule, values }: Pick<PlannedBlockInput, 'exerciseId' | 'rule' | 'values'>): string {
   const amount = values.kind === 'hold' ? [values.seconds] : [values.repsLow, values.repsHigh];
   return JSON.stringify([exerciseId, rule, values.kind, values.sets, ...amount]);
 }
@@ -107,7 +107,12 @@ function withinLimits(values: TargetValues, known: TargetValues[]): boolean {
 
 const KIND_OF_MEASURE = { weight_reps: 'reps', bodyweight_reps: 'reps', duration: 'hold', distance_time: null } as const;
 
-function checkBlock({ values, stepG }: PlannedBlockInput, exercise: Exercise | undefined, known: TargetValues[]): void {
+/** `known` are the values that targets of this exercise already have in the program. */
+export function checkBlock(
+  { values, stepG }: Pick<PlannedBlockInput, 'values' | 'stepG'>,
+  exercise: Exercise | undefined,
+  known: TargetValues[],
+): void {
   if (!exercise) throw invalid();
   if (values.kind !== KIND_OF_MEASURE[exercise.measure]) throw new AppError(400, 'measure_mismatch');
   const weighted = exercise.measure === 'weight_reps';

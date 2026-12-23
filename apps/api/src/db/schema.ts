@@ -1,4 +1,4 @@
-import { LANGUAGES, MEASURES, PROGRAM_STATUSES, SET_RULES, type TargetValues } from '@topgym/shared';
+import { LANGUAGES, MEASURES, PROGRAM_STATUSES, SET_RULES, type TargetState, type TargetValues } from '@topgym/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -9,6 +9,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
@@ -149,5 +150,87 @@ export const plannedBlocks = pgTable(
   ],
 );
 
+/**
+ * What a person did, copied from the planned workout it came from. The references into the program
+ * only say where that was: they become null when it is gone, and the copies stay.
+ */
+export const workouts = pgTable(
+  'workouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => people.id, { onDelete: 'cascade' }),
+    programId: uuid('program_id').references(() => programs.id, { onDelete: 'set null' }),
+    plannedWorkoutId: uuid('planned_workout_id').references(() => plannedWorkouts.id, { onDelete: 'set null' }),
+    /** Empty for a one-off workout. */
+    name: text('name').notNull(),
+    startedAt: instant('started_at').notNull(),
+    finishedAt: instant('finished_at'),
+  },
+  (table) => [
+    uniqueIndex('workouts_one_in_progress').on(table.personId).where(sql`${table.finishedAt} is null`),
+    index('workouts_person_id_finished_at').on(table.personId, table.finishedAt),
+    index('workouts_program_id').on(table.programId),
+    index('workouts_planned_workout_id').on(table.plannedWorkoutId),
+  ],
+);
+
+export const workoutBlocks = pgTable(
+  'workout_blocks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workoutId: uuid('workout_id')
+      .notNull()
+      .references(() => workouts.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    restSeconds: integer('rest_seconds').notNull(),
+    exerciseId: text('exercise_id')
+      .notNull()
+      .references(() => exercises.id),
+    /** What the target and its snapshot are for. While the block is swapped, exercise_id differs. */
+    originalExerciseId: text('original_exercise_id')
+      .notNull()
+      .references(() => exercises.id),
+    plannedBlockId: uuid('planned_block_id').references(() => plannedBlocks.id, { onDelete: 'set null' }),
+    targetId: uuid('target_id').references(() => targets.id, { onDelete: 'set null' }),
+    /** The target as it was copied. Null exactly on a block that never came from a planned block. */
+    targetSnapshot: jsonb('target_snapshot').$type<TargetState>(),
+  },
+  (table) => [
+    index('workout_blocks_workout_id').on(table.workoutId),
+    index('workout_blocks_planned_block_id').on(table.plannedBlockId),
+    index('workout_blocks_target_id').on(table.targetId),
+  ],
+);
+
+export const workoutSets = pgTable(
+  'workout_sets',
+  {
+    /** Made by the phone, so that a retry cannot save a set twice. */
+    id: uuid('id').primaryKey(),
+    workoutBlockId: uuid('workout_block_id')
+      .notNull()
+      .references(() => workoutBlocks.id, { onDelete: 'cascade' }),
+    reps: integer('reps'),
+    seconds: integer('seconds'),
+    weightG: integer('weight_g'),
+    warmUp: boolean('warm_up').notNull(),
+    loggedAt: instant('logged_at').notNull(),
+  },
+  (table) => [index('workout_sets_workout_block_id').on(table.workoutBlockId)],
+);
+
 /** Every table, for emptying the test database. */
-export const allTables = [signIns, people, exercises, programs, plannedWorkouts, targets, plannedBlocks];
+export const allTables = [
+  signIns,
+  people,
+  exercises,
+  programs,
+  plannedWorkouts,
+  targets,
+  plannedBlocks,
+  workouts,
+  workoutBlocks,
+  workoutSets,
+];
