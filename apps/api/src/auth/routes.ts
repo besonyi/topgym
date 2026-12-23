@@ -1,5 +1,5 @@
 import { changePasswordSchema, signInSchema, updateMeSchema, usernameSchema, type Person } from '@topgym/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { people } from '../db/schema';
 import { COOKIE_OPTIONS, SIGN_IN_COOKIE, cookieMaxAge, requirePerson, requireSignIn } from '../http/auth';
@@ -93,11 +93,11 @@ export function registerAuthRoutes(app: FastifyInstance): void {
 
     const newHash = await hashPassword(next);
     await db.transaction(async (tx) => {
-      // Only if the password is still the one just checked.
+      // Only if the password is still the one just checked, and the person has not been disabled.
       const changed = await tx
         .update(people)
         .set({ passwordHash: newHash, mustChangePassword: false })
-        .where(and(eq(people.id, person.id), eq(people.passwordHash, passwordHash)))
+        .where(and(eq(people.id, person.id), eq(people.passwordHash, passwordHash), isNull(people.disabledAt)))
         .returning({ id: people.id });
       if (changed.length === 0) throw wrongPassword;
       await endSignInsOf(tx, person.id, tokenHash);

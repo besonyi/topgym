@@ -35,16 +35,20 @@ async function tokenFor(app: FastifyInstance, username: string, password = TEST_
 }
 
 /**
- * Sends a request while another transaction has changed the person's password and not yet
- * committed, then commits. The request has read the old hash by then. It commits only once the
+ * Sends a request while another transaction has changed the person (by default the password) and
+ * not yet committed, then commits. The request has read the old row by then. It commits only once the
  * request is waiting for that row, or has answered without waiting, so nothing depends on timing.
  */
-async function duringPasswordChange(app: FastifyInstance, send: () => Promise<LightMyRequestResponse>) {
+async function duringPersonChange(
+  app: FastifyInstance,
+  send: () => Promise<LightMyRequestResponse>,
+  change?: Partial<typeof people.$inferInsert>,
+) {
   const { db } = app.deps;
   let answered = false;
   let response!: Promise<LightMyRequestResponse>;
   await db.transaction(async (tx) => {
-    await tx.update(people).set({ passwordHash: await hashPassword(NEXT_PASSWORD) });
+    await tx.update(people).set(change ?? { passwordHash: await hashPassword(NEXT_PASSWORD) });
     response = send().finally(() => (answered = true));
     while (!answered) {
       const [{ waiting }] = await db.execute<{ waiting: number }>(
@@ -314,7 +318,7 @@ describe('a password change at the same moment', () => {
   it('leaves no sign-in behind for the old password', async () => {
     const { app, db } = await createTestApp();
     await createPerson(app, 'ana');
-    const response = await duringPasswordChange(app, () => postSignIn(app, 'ana'));
+    const response = await duringPersonChange(app, () => postSignIn(app, 'ana'));
     expect(response.statusCode).toBe(401);
     expect(response.json()).toEqual({ error: 'wrong_credentials' });
     expect(response.cookies).toEqual([]);
@@ -324,7 +328,7 @@ describe('a password change at the same moment', () => {
   it('refuses a second change that was checked against the old password', async () => {
     const { app } = await createTestApp();
     const ana = await signIn(app, 'ana');
-    const response = await duringPasswordChange(app, () =>
+    const response = await duringPersonChange(app, () =>
       ana('POST', '/api/me/password', { current: TEST_PASSWORD, next: 'a third long password' }),
     );
     expect(response.statusCode).toBe(403);
@@ -332,6 +336,63 @@ describe('a password change at the same moment', () => {
     expect((await ana('GET', '/api/me')).statusCode).toBe(200);
     expect((await postSignIn(app, 'ana', NEXT_PASSWORD)).statusCode).toBe(200);
     expect((await postSignIn(app, 'ana', 'a third long password')).statusCode).toBe(401);
+  });
+});
+
+describe('a person disabled at the same moment', () => {
+  it('gets no sign-in', async () => {
+    const { app, db, clock } = await createTestApp();
+    await createPerson(app, 'ana');
+    const response = await duringPersonChange(app, () => postSignIn(app, 'ana'), { disabledAt: clock.now() });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: 'wrong_credentials' });
+    expect(await db.select().from(signIns)).toEqual([]);
+  });
+
+  it('does not get the password changed', async () => {
+    const { app, db, clock } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    const [before] = await db.select().from(people);
+    const response = await duringPersonChange(
+      app,
+      () => ana('POST', '/api/me/password', { current: TEST_PASSWORD, next: NEXT_PASSWORD }),
+      { disabledAt: clock.now() },
+    );
+    expect(response.statusCode).toBe(403);
+    const [after] = await db.select().from(people);
+    expect(after.passwordHash).toBe(before.passwordHash);
+  });
+});
+
+describe('an oversized request', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Normalising is quadratic on long runs of mixed marks, so it must not start on an oversized one.
+  const oversized = '\u0301'.repeat(600) + '\u0316'.repeat(600);
+
+  it('has its password refused without being normalised, at sign-in and at a password change', async () => {
+    const { app } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    const spy = vi.spyOn(String.prototype, 'normalize');
+
+    const attempts = [
+      () => postSignIn(app, 'ana', oversized),
+      () => ana('POST', '/api/me/password', { current: oversized, next: NEXT_PASSWORD }),
+      () => ana('POST', '/api/me/password', { current: TEST_PASSWORD, next: oversized }),
+    ];
+    for (const attempt of attempts) {
+      const response = await attempt();
+      expect(response.statusCode).toBe(400);
+      expect(response.json()).toEqual({ error: 'validation' });
+    }
+    expect(spy.mock.contexts.filter((text) => String(text).length > 1000)).toHaveLength(0);
+  });
+
+  it('is refused outright when the body is over 64 KB', async () => {
+    const { app } = await createTestApp();
+    const response = await postSignIn(app, 'ana', 'x'.repeat(64 * 1024));
+    expect(response.statusCode).toBe(413);
+    expect(response.json()).toEqual({ error: 'validation' });
   });
 });
 

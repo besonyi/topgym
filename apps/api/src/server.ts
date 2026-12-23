@@ -11,4 +11,4 @@ const { db } = createDb(config.databaseUrl);
 const app = buildApp({ db, clock: systemClock, config, logger: true });
 // 3001, because BonusGo's API uses 3000 on the development machine.
 // Only this machine unless told otherwise; a container has to set HOST=0.0.0.0.
-await app.listen({ port: Number(process.env.PORT ?? 3001), host: process.env.HOST ?? '127.0.0.1' });
+await app.listen({ port: Number(process.env.PORT ?? 3001), host: process.env.HOST || '127.0.0.1' });

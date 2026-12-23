@@ -12,9 +12,10 @@ export const usernameSchema = z
 
 /**
  * Passwords are measured as they are hashed, in NFKC, so that a letter typed as two code points
- * counts once. The limit on the raw text only bounds the work of normalising it.
+ * counts once. Normalising is quadratic on long runs of combining marks, so it sits behind a pipe:
+ * `max` alone does not stop Zod running what is chained after it, a failed pipe does.
  */
-const passwordText = z.string().max(1000).normalize('NFKC');
+const passwordText = z.string().max(1000).pipe(z.string().normalize('NFKC'));
 
 export const passwordSchema = passwordText.pipe(z.string().min(10).max(200));
 

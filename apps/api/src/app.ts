@@ -7,6 +7,9 @@ import type { Db } from './db/client';
 import { registerCookieRefresh, registerOriginCheck } from './http/auth';
 import { registerErrorHandling } from './http/errors';
 
+/** No request the app takes is near this; a route that needs more can raise its own. */
+const BODY_LIMIT = 64 * 1024;
+
 export interface AppDeps {
   db: Db;
   clock: Clock;
@@ -16,7 +19,11 @@ export interface AppDeps {
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
-  const app = Fastify({ logger: deps.logger ?? false, trustProxy: deps.config.trustProxy });
+  const app = Fastify({
+    logger: deps.logger ?? false,
+    trustProxy: deps.config.trustProxy,
+    bodyLimit: BODY_LIMIT,
+  });
   registerErrorHandling(app);
   app.decorate('deps', deps);
   app.register(cookie);
