@@ -1,2 +1,4 @@
+export * from './errors';
 export * from './exercises';
 export * from './rules';
+export * from './schemas';

@@ -1,0 +1,24 @@
+# Development database only. The deployment on the server has its own file in deploy/.
+name: topgym-dev
+services:
+  postgres:
+    image: postgres:16
+    container_name: topgym-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: topgym
+      POSTGRES_PASSWORD: topgym
+      POSTGRES_DB: topgym_dev
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - topgym-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U topgym -d topgym_test -c 'select 1'"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  topgym-pgdata:
+    name: topgym-pgdata
