@@ -6,7 +6,7 @@ import { Page } from '../../components/Page';
 import { Row, Rows } from '../../components/Row';
 import { usePerson } from '../auth/Gate';
 import { SignOutButton } from '../auth/SignOutButton';
-import { usePersonSets, useUnsavedCount } from '../workout/personSets';
+import { usePersonSets } from '../workout/personSets';
 import styles from './Settings.module.css';
 
 export function Settings() {
@@ -14,7 +14,7 @@ export function Settings() {
   const { username, isAdmin } = usePerson();
   const location = useLocation();
   const navigate = useNavigate();
-  const unsavedSets = useUnsavedCount(usePersonSets());
+  const sets = usePersonSets();
   const [passwordChanged] = useState(() => {
     const state = location.state as { passwordChanged?: boolean } | null;
     return state?.passwordChanged === true;
@@ -34,7 +34,7 @@ export function Settings() {
       </Rows>
       <section className={styles.account}>
         <p>{t('settings.signedInAs', { username })}</p>
-        <SignOutButton unsavedSets={unsavedSets} />
+        <SignOutButton sets={sets} />
       </section>
       <section className={styles.credits}>
         <h2>{t('settings.credits')}</h2>

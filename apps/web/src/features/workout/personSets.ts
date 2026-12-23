@@ -3,12 +3,16 @@ import type { SetInput, WorkoutView } from '@topgym/shared';
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
 import { api, hasCode, queryKeys } from '../../api';
 import { reactToError } from '../../queryClient';
-import { useUnsavedStore } from '../../unsavedWork';
+import { useUnsavedStore, type UnsavedWork } from '../../unsavedWork';
 import { PendingSets, type LoggedSet, type PendingSet } from './pendingSets';
-import { storedSetsOf, storeFor, type StoredSet } from './storedSets';
+import { storedSetsOf, storeFor } from './storedSets';
 import { storeWorkout } from './storeWorkout';
 
-type Send = (workoutId: string, pending: PendingSet) => Promise<void>;
+/** How the queues reach the API; both store its answer before they resolve. */
+interface Requests {
+  send: (workoutId: string, pending: PendingSet) => Promise<void>;
+  reload: (workoutId: string) => Promise<void>;
+}
 
 /** The unsaved sets of one workout. */
 interface UnsavedOf {
@@ -28,16 +32,9 @@ export class PersonSets {
 
   constructor(
     private readonly personId: string,
-    private readonly send: Send,
+    private readonly requests: Requests,
   ) {
-    const left = storedSetsOf(personId);
-    for (const id of new Set(left.map(({ workoutId }) => workoutId))) {
-      this.add(
-        id,
-        left.filter(({ workoutId }) => workoutId === id),
-      );
-    }
-    this.changed();
+    this.readAgain();
   }
 
   of(workoutId: string): PendingSets {
@@ -57,16 +54,23 @@ export class PersonSets {
     for (const queue of this.queues.values()) queue.resume(signIn);
   }
 
+  /** Adds what another tab has stored since. */
+  readAgain(): void {
+    for (const { workoutId, ...stored } of storedSetsOf(this.personId)) this.of(workoutId).addStored(stored);
+  }
+
+  /** The connection, the person or another tab may have changed something: see `PendingSets.reconnected`. */
   readonly reconnected = (): void => {
+    this.readAgain();
     for (const queue of this.queues.values()) queue.reconnected();
   };
 
-  private add(workoutId: string, left?: StoredSet[]): PendingSets {
+  private add(workoutId: string): PendingSets {
     const send = async (pending: PendingSet) => {
-      await this.send(workoutId, pending);
+      await this.requests.send(workoutId, pending);
       for (const queue of this.queues.values()) queue.retryLost();
     };
-    const queue = new PendingSets(send, storeFor(this.personId, workoutId), left);
+    const queue = new PendingSets(send, storeFor(this.personId, workoutId), () => this.requests.reload(workoutId));
     if (this.signIn !== undefined) queue.resume(this.signIn);
     queue.subscribe(() => this.changed());
     this.queues.set(workoutId, queue);
@@ -99,7 +103,28 @@ async function sendSet(client: QueryClient, workoutId: string, { set, deleted }:
   }
 }
 
+/** Another tab saved or gave up a set of this workout. */
+async function reloadWorkout(client: QueryClient, workoutId: string): Promise<void> {
+  try {
+    storeWorkout(client, await api<WorkoutView>('GET', `/api/workouts/${workoutId}`));
+  } catch (error) {
+    reactToError(client, error);
+    if (!hasCode(error, 'not_found')) throw error;
+    void client.invalidateQueries({ queryKey: queryKeys.workouts });
+  }
+}
+
 const KEY = 'sets';
+
+/** The sets of whoever was signed in here last, if any. */
+export const leftSets = (store: UnsavedWork) => store.read(KEY) as PersonSets | undefined;
+
+/** Whether closing the app loses any of these. */
+export const isLostOnClosing = (pending: PendingSet[]): boolean => pending.some(({ isStored }) => !isStored);
+
+/** How many sets signing out would lose. */
+export const countUnsaved = (unsaved: UnsavedOf[]): number =>
+  unsaved.reduce((sum, { pending }) => sum + pending.length, 0);
 
 /** The unsaved sets of this person, from before the sign-in ended or the app was closed. */
 export function useLeftSets(personId: string): PersonSets {
@@ -107,8 +132,11 @@ export function useLeftSets(personId: string): PersonSets {
   const store = useUnsavedStore();
   const [sets] = useState(
     () =>
-      (store.read(KEY) as PersonSets | undefined) ??
-      new PersonSets(personId, (workoutId, pending) => sendSet(client, workoutId, pending)),
+      leftSets(store) ??
+      new PersonSets(personId, {
+        send: (workoutId, pending) => sendSet(client, workoutId, pending),
+        reload: (workoutId) => reloadWorkout(client, workoutId),
+      }),
   );
   useEffect(() => store.write(KEY, sets), [store, sets]);
   return sets;
@@ -126,12 +154,6 @@ export function usePersonSets(): PersonSets {
 export function useUnsavedSets(): UnsavedOf[] {
   const sets = usePersonSets();
   return useSyncExternalStore(sets.subscribe, sets.read);
-}
-
-/** How many sets signing out would lose. */
-export function useUnsavedCount(sets: PersonSets): number {
-  const unsaved = useSyncExternalStore(sets.subscribe, sets.read);
-  return unsaved.reduce((sum, { pending }) => sum + pending.length, 0);
 }
 
 /** The sets of a workout that are not saved yet, and how to save them. */

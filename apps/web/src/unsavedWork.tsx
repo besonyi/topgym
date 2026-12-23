@@ -6,7 +6,7 @@ import { keepOnlySetsOf } from './features/workout/storedSets';
  * memory only, and belongs to one person at a time. Unsaved sets are stored on the phone as well,
  * and forgotten at the same moments.
  */
-class UnsavedWork {
+export class UnsavedWork {
   private owner?: string;
   private readonly work = new Map<string, unknown>();
 

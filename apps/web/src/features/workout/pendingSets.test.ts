@@ -145,7 +145,7 @@ describe('a workout with sets that are not saved', () => {
       }),
     ],
   });
-  const pending = (more: Partial<PendingSet>): PendingSet => ({ set: set('2', { position: 1 }), deleted: false, state: 'saving', ...more });
+  const pending = (more: Partial<PendingSet>): PendingSet => ({ set: set('2', { position: 1 }), deleted: false, state: 'saving', isStored: true, ...more });
   const repsIn = (all: PendingSet[]) => withPending(today, all).blocks[0].sets.map((one) => one.reps);
 
   it('shows them as they will be', () => {

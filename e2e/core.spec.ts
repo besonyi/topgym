@@ -146,6 +146,38 @@ test('a new person plans and does a workout, and the targets rise', async ({ pag
     expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   });
 
+  await test.step('has the same sets in two tabs, and none comes back that was deleted in one', async () => {
+    const other = await page.context().newPage();
+    const SETS = '**/api/workouts/*/sets/*';
+    const notSaved = (tab: Page) => tab.getByRole('alert').filter({ hasText: `Not saved: ${PULL_UPS}` });
+    const setsOf = async () => (await get(page, '/api/workouts/current')).body.blocks[1].sets;
+    for (const tab of [page, other]) await tab.route(SETS, (route) => route.abort());
+    await other.goto('/settings');
+    await expect(other.getByRole('button', { name: 'Sign out' })).toBeVisible();
+
+    await page.getByLabel('Reps', { exact: true }).fill('7');
+    await tapMain(page, 'Log set');
+    await expect(notSaved(page)).toBeVisible();
+    // Opened before the set was logged, it knows of it all the same.
+    await other.getByRole('button', { name: 'Sign out' }).click();
+    await expect(other.getByRole('dialog')).toContainText('1 set is not saved yet.');
+    await other.getByRole('button', { name: 'Stay signed in' }).click();
+
+    await other.unroute(SETS);
+    await other.goto('/workout');
+    await expect.poll(async () => (await setsOf()).length).toBe(1);
+    await other.getByRole('button', { name: /^Set 1: 7/ }).click();
+    await other.getByRole('button', { name: 'Delete this set' }).click();
+    await expect.poll(setsOf).toEqual([]);
+
+    await page.unroute(SETS);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(notSaved(page)).toBeHidden();
+    await expect(loggedSets(page)).toHaveCount(0);
+    expect(await setsOf()).toEqual([]);
+    await other.close();
+  });
+
   await test.step('does the next exercise', async () => {
     await logSet(page, 8);
     await logSet(page, 8);

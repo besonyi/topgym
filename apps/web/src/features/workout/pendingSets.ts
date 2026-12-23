@@ -13,6 +13,8 @@ export interface PendingSet {
   state: 'saving' | 'failed';
   /** Why the last try failed, also while it is tried again. */
   error?: unknown;
+  /** The phone keeps it when the app is closed. If not, storage was refused or full. */
+  isStored: boolean;
 }
 
 export type SetStates = Record<string, 'saving' | 'saved' | 'failed'>;
@@ -40,16 +42,13 @@ export class PendingSets {
 
   /**
    * `send` stores the API's answer before it resolves. `store` keeps what is unsaved for when the
-   * app is closed, and `left` is what it kept the last time; that is sent on `resume`.
+   * app is closed, and `reload` loads the workout after another tab dealt with a set.
    */
   constructor(
     private readonly send: (pending: PendingSet) => Promise<void>,
     private readonly store?: SetStore,
-    left: StoredSet[] = [],
-  ) {
-    for (const { set, deleted } of left) this.sets.set(set.id, { set, deleted, state: 'failed' });
-    this.changed();
-  }
+    private readonly reload: () => Promise<void> = async () => {},
+  ) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -63,6 +62,13 @@ export class PendingSets {
   }
   get isEmpty(): boolean {
     return this.sets.size === 0;
+  }
+
+  /** Takes a set that was left in the store, by another tab or before the app was closed. A retry sends it. */
+  addStored({ set, deleted }: StoredSet): void {
+    if (this.sets.has(set.id)) return;
+    this.sets.set(set.id, { set, deleted, state: 'failed', isStored: true });
+    this.changed();
   }
 
   save(set: LoggedSet): void {
@@ -125,9 +131,8 @@ export class PendingSets {
   }
 
   /** Stored before it is sent, and not again on a retry: by then someone else may be signed in in another tab. */
-  private change(pending: PendingSet): void {
-    this.store?.write(pending);
-    this.enqueue(pending);
+  private change(pending: Omit<PendingSet, 'isStored'>): void {
+    this.enqueue({ ...pending, isStored: this.store?.write(pending) ?? false });
   }
 
   private enqueue(pending: PendingSet): void {
@@ -139,18 +144,25 @@ export class PendingSets {
   }
 
   private async sendNewest(id: string): Promise<void> {
-    const pending = this.sets.get(id);
+    let pending = this.sets.get(id);
     // Sent already with a request before this one, or given up.
     if (pending?.state !== 'saving') return;
+    // Another tab may have changed it since, or saved it. Then this one is older than what the API has.
+    const newest = pending.isStored && this.store ? this.store.newest(pending) : pending;
+    if (newest && newest !== pending) {
+      pending = { ...pending, ...newest };
+      this.sets.set(id, pending);
+      this.changed();
+    }
     this.isSending = true;
     this.tryAgain = false;
     try {
-      await this.send(pending);
+      await (newest ? this.send(pending) : this.reload());
       // One that was changed meanwhile has another request waiting.
       if (this.sets.get(id) === pending) {
         this.sets.delete(id);
-        this.store?.saved(pending);
-        if (!pending.deleted) this.saved.add(id);
+        if (newest) this.store?.saved(pending);
+        if (newest && !pending.deleted) this.saved.add(id);
       }
     } catch (error) {
       this.failed(pending, error);

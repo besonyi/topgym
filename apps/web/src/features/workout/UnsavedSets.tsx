@@ -7,7 +7,7 @@ import { MoreIcon, ProblemIcon, UpIcon } from '../../components/icons';
 import { formatSet } from '../../format';
 import { errorText } from '../../i18n/errorText';
 import { strayOf, type PendingSet } from './pendingSets';
-import type { Saving } from './personSets';
+import { isLostOnClosing, type Saving } from './personSets';
 import styles from './UnsavedSets.module.css';
 import { useLogElsewhere, type AddIfNeeded } from './useLogElsewhere';
 
@@ -101,6 +101,7 @@ export function UnsavedSets({ workout, exercises, saving, onAdd }: UnsavedSetsPr
         </div>
       )}
       {listed.length > 0 && <ul>{listed.map(entry)}</ul>}
+      {isLostOnClosing(saving.pending) && <p className={styles.why}>{t('unsaved.closing')}</p>}
     </section>
   );
 }

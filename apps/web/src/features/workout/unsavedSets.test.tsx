@@ -4,6 +4,7 @@ import { failure, fakeApi, lateAnswer, NO_CONTENT, OFFLINE, SIGNED_OUT } from '.
 import { fakeWorkout } from '../../test/fakeWorkout';
 import { EXERCISES, person, program, PULL_UP, reps, workout, workoutBlock } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
+import { storeFor } from './storedSets';
 
 const ID = 'a7a1b0de-52b4-4dd5-8f0e-9b1f0c1d2e01';
 const BLOCK = 'd4c3b2a1-1111-4222-8333-444455556666';
@@ -51,6 +52,24 @@ async function leaveUnsaved(app: Opened) {
   await screen.findByRole('button', { name: 'Retry' });
   await goHome(app);
 }
+/** What another tab stores for this person. */
+const otherTab = storeFor(MARA.id, ID);
+const setOf = (more = {}) => ({
+  id: '0b9f4c1e-7a53-4c7e-8a5d-000000000001',
+  blockId: BLOCK,
+  exerciseId: 'barbell-bench-press',
+  position: 0,
+  reps: 8,
+  seconds: null,
+  weightG: 60_000,
+  warmUp: false,
+  ...more,
+});
+const online = () => fireEvent(window, new Event('online'));
+const noAlert = () => waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+/** Whether the browser asks before it closes the app. */
+const asksToClose = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+const CLOSING = 'Closing the app loses what is not saved.';
 const signIn = async ({ api, user }: Pick<Opened, 'api' | 'user'>, who: typeof MARA) => {
   await user.type(await screen.findByLabelText('Username'), who.username);
   await user.type(screen.getByLabelText('Password'), 'a long password');
@@ -155,6 +174,77 @@ describe('after leaving the workout', () => {
   });
 });
 
+describe('with another tab', () => {
+  it('a set that was dealt with there is not sent again, and the workout is loaded', async () => {
+    const app = open();
+    await leaveUnsaved(app);
+    // Sent there, and corrected.
+    localStorage.clear();
+    app.server.change({ blocks: [bench({ sets: [{ ...setOf({ reps: 11 }), loggedAt: '2026-12-23T17:21:00.000Z' }] })] });
+    app.api.set({ [PUT]: app.server.routes[PUT] });
+    online();
+    await noAlert();
+    expect(puts(app)).toHaveLength(1);
+    expect(app.server.now.blocks[0].sets.map(({ reps }) => reps)).toEqual([11]);
+    await app.user.click(screen.getByRole('link', { name: 'Continue workout' }));
+    expect(await screen.findByRole('button', { name: 'Set 1: 60 kg × 11. Change' })).toBeVisible();
+  });
+
+  it('a set stays until the workout can be loaded that has it, and is not sent meanwhile', async () => {
+    const app = open();
+    await leaveUnsaved(app);
+    localStorage.clear();
+    app.api.set({ [PUT]: app.server.routes[PUT], [`GET /api/workouts/${ID}`]: OFFLINE });
+    online();
+    await waitFor(() => expect(app.api.count(`GET /api/workouts/${ID}`)).toBe(1));
+    expect(screen.getByRole('alert')).toHaveTextContent('1 set is not saved');
+    app.api.set({ [`GET /api/workouts/${ID}`]: app.server.routes[`GET /api/workouts/${ID}`] });
+    online();
+    await noAlert();
+    expect(puts(app)).toHaveLength(1);
+  });
+
+  it('a set that was changed there is sent as it is now', async () => {
+    const app = open();
+    await leaveUnsaved(app);
+    const [key] = stored();
+    localStorage.setItem(key, localStorage.getItem(key)!.replace(/"reps":\d+/, '"reps":11'));
+    app.api.set({ [PUT]: app.server.routes[PUT] });
+    online();
+    await waitFor(() => expect(app.server.now.blocks[0].sets.map(({ reps }) => reps)).toEqual([11]));
+    await noAlert();
+    expect(stored()).toEqual([]);
+  });
+
+  it.each([
+    ['the connection returns', online],
+    ['the page is looked at again', () => fireEvent(document, new Event('visibilitychange'))],
+    ['it is stored', () => fireEvent(window, new StorageEvent('storage'))],
+  ])('a set stored there is sent and shown once when %s', async (_when, happens) => {
+    const app = open();
+    await screen.findByRole('heading', { level: 2, name: 'Barbell Bench Press' });
+    otherTab.write({ set: setOf(), deleted: false });
+    happens();
+    await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
+    // The other tab sent it, too.
+    happens();
+    expect(await screen.findByRole('button', { name: 'Set 1: 60 kg × 8. Change' })).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(app.server.now.blocks[0].sets).toHaveLength(1);
+    expect(stored()).toEqual([]);
+  });
+
+  it('a set stored there is asked about before signing out', async () => {
+    const app = open({ 'POST /api/auth/sign-out': NO_CONTENT }, '/settings');
+    const signOut = await screen.findByRole('button', { name: 'Sign out' });
+    otherTab.write({ set: setOf(), deleted: false });
+    await app.user.click(signOut);
+    expect(sheet()).toHaveTextContent('1 set is not saved yet. It is lost when you sign out.');
+    expect(app.api.count('POST /api/auth/sign-out')).toBe(0);
+    expect(stored()).toHaveLength(1);
+  });
+});
+
 it('sends what failed without a connection as soon as another set gets through', async () => {
   const app = open({ [PUT]: OFFLINE });
   await log(app);
@@ -229,6 +319,32 @@ describe('after the phone closed the app', () => {
     await waitFor(() => expect(before).toEqual([1]));
   });
 
+  it('a set deleted without a connection is deleted on the server', async () => {
+    const DELETE = `DELETE /api/workouts/${ID}/sets/*`;
+    const sets = [{ ...setOf(), loggedAt: '2026-12-23T17:10:00.000Z' }];
+    const app = open({ [DELETE]: OFFLINE }, '/workout', { blocks: [bench({ sets })] });
+    await app.user.click(await screen.findByRole('button', { name: 'Set 1: 60 kg × 8. Change' }));
+    await app.user.click(button('Delete this set'));
+    await screen.findByText(/^Not deleted: /);
+    expect(app.server.now.blocks[0].sets).toHaveLength(1);
+    app.api.set({ [DELETE]: app.server.routes[DELETE] });
+    openAgain();
+    await waitFor(() => expect(app.server.now.blocks[0].sets).toEqual([]));
+    await waitFor(() => expect(stored()).toEqual([]));
+    expect(puts(app)).toEqual([]);
+  });
+
+  it('a set was stored once, however often it was tried', async () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    await app.user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(puts(app)).toHaveLength(2));
+    online();
+    await waitFor(() => expect(puts(app)).toHaveLength(3));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
   it('a set that still fails is shown on Home and in the workout', async () => {
     const app = open({ [PUT]: OFFLINE });
     await log(app);
@@ -289,4 +405,33 @@ it('saves as before when the storage throws', async () => {
   await app.user.click(button('Retry'));
   await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
   expect(screen.queryByText(/error|wrong/i)).not.toBeInTheDocument();
+});
+
+describe('closing the app', () => {
+  it('is warned about while a set is in memory only', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const app = open({ [PUT]: OFFLINE });
+    await log(app);
+    expect(await screen.findByText(CLOSING)).toBeVisible();
+    await goHome(app);
+    expect(await screen.findByText(CLOSING)).toBeVisible();
+    expect(asksToClose()).toBe(true);
+    // No other tab ever had it, so it is not given up for being nowhere in the storage.
+    full.mockRestore();
+    app.api.set({ [PUT]: app.server.routes[PUT] });
+    online();
+    await waitFor(() => expect(app.server.now.blocks[0].sets).toHaveLength(1));
+    await noAlert();
+    expect(asksToClose()).toBe(false);
+  });
+
+  it('is not when the phone keeps the set', async () => {
+    const app = open();
+    await leaveUnsaved(app);
+    await screen.findByRole('alert');
+    expect(screen.queryByText(CLOSING)).not.toBeInTheDocument();
+    expect(asksToClose()).toBe(false);
+  });
 });

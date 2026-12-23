@@ -1,7 +1,7 @@
 import type { Person } from '@topgym/shared';
 import { useTranslation } from 'react-i18next';
 import { Page } from '../../components/Page';
-import { useLeftSets, useUnsavedCount } from '../workout/personSets';
+import { useLeftSets } from '../workout/personSets';
 import { PasswordForm } from './PasswordForm';
 import { SignOutButton } from './SignOutButton';
 
@@ -9,14 +9,14 @@ import { SignOutButton } from './SignOutButton';
 export function FirstPassword({ person }: { person: Person }) {
   const { t } = useTranslation();
   // They are sent once the password is chosen.
-  const unsavedSets = useUnsavedCount(useLeftSets(person.id));
+  const sets = useLeftSets(person.id);
   return (
     <Page
       title={t('password.chooseTitle')}
       floor={
         <>
           <PasswordForm person={person} currentLabel={t('password.temporary')} />
-          <SignOutButton unsavedSets={unsavedSets} />
+          <SignOutButton sets={sets} />
         </>
       }
     >
