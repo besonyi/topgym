@@ -9,7 +9,7 @@ import { SignOutButton } from './SignOutButton';
 export function FirstPassword({ person }: { person: Person }) {
   const { t } = useTranslation();
   // They are sent once the password is chosen.
-  const unsavedSets = useUnsavedCount(useLeftSets(person.id));
+  const unsavedSets = useUnsavedCount(useLeftSets());
   return (
     <Page
       title={t('password.chooseTitle')}

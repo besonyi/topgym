@@ -15,6 +15,7 @@ import { ProgramList } from './features/programs/ProgramList';
 import { ProgramScreen } from './features/programs/ProgramScreen';
 import { ChangePassword } from './features/settings/ChangePassword';
 import { Settings } from './features/settings/Settings';
+import { ClosingGuard } from './features/workout/ClosingGuard';
 import { PersonSetsProvider } from './features/workout/PersonSetsProvider';
 import { RestProvider } from './features/workout/RestProvider';
 import { WorkoutScreen } from './features/workout/WorkoutScreen';
@@ -105,6 +106,7 @@ export function App({ client, router }: AppProps) {
     <QueryClientProvider client={client}>
       <TemporaryPasswordProvider>
         <UnsavedWorkProvider>
+          <ClosingGuard />
           <RouterProvider router={router} />
         </UnsavedWorkProvider>
       </TemporaryPasswordProvider>

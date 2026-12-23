@@ -208,6 +208,7 @@
     "entryDeleted": "{{name}}, {{done}}, to be deleted",
     "count_one": "{{count}} set is not saved",
     "count_other": "{{count}} sets are not saved",
+    "closing": "Closing the app loses what is not saved.",
     "each": "Show each set",
     "show": "Show",
     "retry": "Retry",

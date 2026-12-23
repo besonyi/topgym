@@ -1,6 +1,5 @@
 import type { SetInput, SetView, WorkoutView } from '@topgym/shared';
 import { NetworkError } from '../../api';
-import type { SetStore, StoredSet } from './storedSets';
 
 /** A set with the id this phone made for it, which makes sending it twice harmless. */
 export type LoggedSet = SetInput & { id: string };
@@ -38,18 +37,8 @@ export class PendingSets {
   private tryAgain = false;
   private signIn?: number;
 
-  /**
-   * `send` stores the API's answer before it resolves. `store` keeps what is unsaved for when the
-   * app is closed, and `left` is what it kept the last time; that is sent on `resume`.
-   */
-  constructor(
-    private readonly send: (pending: PendingSet) => Promise<void>,
-    private readonly store?: SetStore,
-    left: StoredSet[] = [],
-  ) {
-    for (const { set, deleted } of left) this.sets.set(set.id, { set, deleted, state: 'failed' });
-    this.changed();
-  }
+  /** `send` stores the API's answer before it resolves. */
+  constructor(private readonly send: (pending: PendingSet) => Promise<void>) {}
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -66,11 +55,11 @@ export class PendingSets {
   }
 
   save(set: LoggedSet): void {
-    this.change({ set, deleted: false, state: 'saving', error: this.sets.get(set.id)?.error });
+    this.enqueue({ set, deleted: false, state: 'saving', error: this.sets.get(set.id)?.error });
   }
 
   remove(set: LoggedSet): void {
-    this.change({ set, deleted: true, state: 'saving' });
+    this.enqueue({ set, deleted: true, state: 'saving' });
   }
 
   retry(id: string): void {
@@ -95,11 +84,7 @@ export class PendingSets {
 
   /** Gives up on sets: their exercise is removed, the workout discarded, or someone decided so. */
   forget(isForgotten: (set: LoggedSet) => boolean): void {
-    for (const { set } of [...this.sets.values()]) {
-      if (!isForgotten(set)) continue;
-      this.sets.delete(set.id);
-      this.store?.forget(set.id);
-    }
+    for (const { set } of [...this.sets.values()]) if (isForgotten(set)) this.sets.delete(set.id);
     this.changed();
   }
 
@@ -124,12 +109,6 @@ export class PendingSets {
     this.retryAll();
   }
 
-  /** Stored before it is sent, and not again on a retry: by then someone else may be signed in in another tab. */
-  private change(pending: PendingSet): void {
-    this.store?.write(pending);
-    this.enqueue(pending);
-  }
-
   private enqueue(pending: PendingSet): void {
     const { id } = pending.set;
     this.sets.set(id, pending);
@@ -149,7 +128,6 @@ export class PendingSets {
       // One that was changed meanwhile has another request waiting.
       if (this.sets.get(id) === pending) {
         this.sets.delete(id);
-        this.store?.saved(pending);
         if (!pending.deleted) this.saved.add(id);
       }
     } catch (error) {

@@ -3,9 +3,8 @@ import type { SetInput, WorkoutView } from '@topgym/shared';
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react';
 import { api, hasCode, queryKeys } from '../../api';
 import { reactToError } from '../../queryClient';
-import { useUnsavedStore } from '../../unsavedWork';
+import { useUnsavedStore, type UnsavedWork } from '../../unsavedWork';
 import { PendingSets, type LoggedSet, type PendingSet } from './pendingSets';
-import { storedSetsOf, storeFor, type StoredSet } from './storedSets';
 import { storeWorkout } from './storeWorkout';
 
 type Send = (workoutId: string, pending: PendingSet) => Promise<void>;
@@ -18,7 +17,7 @@ interface UnsavedOf {
 
 /**
  * The sets on their way to the API for everything one person logs, with a queue for each workout.
- * It begins with what they left unsaved on this phone, and outlives the screens.
+ * It outlives the screens, in memory only: closing the app loses what is not saved (ADR 0001).
  */
 export class PersonSets {
   private readonly queues = new Map<string, PendingSets>();
@@ -26,19 +25,7 @@ export class PersonSets {
   private snapshot: UnsavedOf[] = [];
   private signIn?: number;
 
-  constructor(
-    private readonly personId: string,
-    private readonly send: Send,
-  ) {
-    const left = storedSetsOf(personId);
-    for (const id of new Set(left.map(({ workoutId }) => workoutId))) {
-      this.add(
-        id,
-        left.filter(({ workoutId }) => workoutId === id),
-      );
-    }
-    this.changed();
-  }
+  constructor(private readonly send: Send) {}
 
   of(workoutId: string): PendingSets {
     return this.queues.get(workoutId) ?? this.add(workoutId);
@@ -61,12 +48,12 @@ export class PersonSets {
     for (const queue of this.queues.values()) queue.reconnected();
   };
 
-  private add(workoutId: string, left?: StoredSet[]): PendingSets {
+  private add(workoutId: string): PendingSets {
     const send = async (pending: PendingSet) => {
       await this.send(workoutId, pending);
       for (const queue of this.queues.values()) queue.retryLost();
     };
-    const queue = new PendingSets(send, storeFor(this.personId, workoutId), left);
+    const queue = new PendingSets(send);
     if (this.signIn !== undefined) queue.resume(this.signIn);
     queue.subscribe(() => this.changed());
     this.queues.set(workoutId, queue);
@@ -101,14 +88,17 @@ async function sendSet(client: QueryClient, workoutId: string, { set, deleted }:
 
 const KEY = 'sets';
 
-/** The unsaved sets of this person, from before the sign-in ended or the app was closed. */
-export function useLeftSets(personId: string): PersonSets {
+/** The sets of whoever was signed in here last, if any. */
+export const leftSets = (store: UnsavedWork) => store.read(KEY) as PersonSets | undefined;
+
+/** The unsaved sets of this person, also those from before the sign-in ended. */
+export function useLeftSets(): PersonSets {
   const client = useQueryClient();
   const store = useUnsavedStore();
   const [sets] = useState(
     () =>
-      (store.read(KEY) as PersonSets | undefined) ??
-      new PersonSets(personId, (workoutId, pending) => sendSet(client, workoutId, pending)),
+      leftSets(store) ??
+      new PersonSets((workoutId, pending) => sendSet(client, workoutId, pending)),
   );
   useEffect(() => store.write(KEY, sets), [store, sets]);
   return sets;
