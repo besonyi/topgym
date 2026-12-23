@@ -7,6 +7,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "create-admin": "tsx --env-file-if-exists=../../.env src/admin/create-admin.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts"
   },

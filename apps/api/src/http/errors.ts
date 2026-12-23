@@ -17,7 +17,7 @@ export class AppError extends Error {
  * A failed query carries the values it was sent with, hashes among them, in its message and
  * properties. Only the statement and the database's own complaint may be logged.
  */
-function loggable(error: unknown): object {
+export function loggable(error: unknown): object {
   if (!(error instanceof DrizzleQueryError)) return { err: error };
   const cause = error.cause as (Error & { code?: string; constraint_name?: string }) | undefined;
   return { query: error.query, reason: cause?.message, code: cause?.code, constraint: cause?.constraint_name };

@@ -1,5 +1,6 @@
 import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { registerAdminRoutes } from './admin/routes';
 import { registerAuthRoutes } from './auth/routes';
 import type { Clock } from './clock';
 import type { Config } from './config';
@@ -33,6 +34,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.get('/api/health', async () => ({ ok: true }));
 
   registerAuthRoutes(app);
+  registerAdminRoutes(app);
 
   return app;
 }

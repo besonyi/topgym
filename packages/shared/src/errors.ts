@@ -6,6 +6,8 @@ export const ERROR_CODES = [
   'password_change_required',
   'forbidden',
   'not_found',
+  'username_taken',
+  'cannot_disable_self',
   'rate_limited',
   'internal',
 ] as const;

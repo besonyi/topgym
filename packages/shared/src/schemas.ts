@@ -48,3 +48,26 @@ export interface Person {
   isAdmin: boolean;
   mustChangePassword: boolean;
 }
+
+export const createPersonSchema = z.object({ username: usernameSchema });
+export type CreatePersonInput = z.infer<typeof createPersonSchema>;
+
+export const updatePersonSchema = z.object({ disabled: z.boolean() });
+export type UpdatePersonInput = z.infer<typeof updatePersonSchema>;
+
+/** An account as the admin sees it; nothing about the person's training. */
+export interface AdminPerson {
+  id: string;
+  username: string;
+  disabled: boolean;
+  mustChangePassword: boolean;
+}
+
+export interface PeopleList {
+  people: AdminPerson[];
+}
+
+/** The answer of creating a person or resetting their password; the only time it can be read. */
+export interface TemporaryPassword {
+  temporaryPassword: string;
+}

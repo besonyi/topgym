@@ -1,4 +1,4 @@
-import { getTableName, sql } from 'drizzle-orm';
+import { eq, getTableName, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyServerOptions, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../src/app';
 import { hashPassword } from '../src/auth/passwords';
@@ -56,7 +56,7 @@ export async function createTestApp(
   return { app, db, clock };
 }
 
-/** Inserts a person with `TEST_PASSWORD`. */
+/** Inserts a person with `TEST_PASSWORD`; fails if the username exists. */
 export async function createPerson(
   app: FastifyInstance,
   username: string,
@@ -65,9 +65,8 @@ export async function createPerson(
   const [person] = await app.deps.db
     .insert(people)
     .values({ username, passwordHash: await hashPassword(TEST_PASSWORD), ...values })
-    .onConflictDoNothing()
     .returning({ id: people.id });
-  return person?.id ?? '';
+  return person.id;
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -108,7 +107,8 @@ export function cookieOf(response: LightMyRequestResponse) {
 
 /** Signs in through the real route, creating the person first if the username is new. */
 export async function signIn(app: FastifyInstance, username: string): Promise<Caller> {
-  await createPerson(app, username);
+  const [known] = await app.deps.db.select({ id: people.id }).from(people).where(eq(people.username, username));
+  if (!known) await createPerson(app, username);
   const response = await postSignIn(app, username);
   const cookie = cookieOf(response);
   if (response.statusCode !== 200 || !cookie) throw new Error(`sign-in failed: ${response.statusCode} ${response.body}`);
