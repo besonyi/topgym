@@ -21,11 +21,31 @@ http://localhost:5174 and passes `/api` on to the API, which applies the migrati
 exercise list when it starts. `pnpm --filter api create-admin <username>` makes the first account.
 `pnpm db:down` stops the database and keeps its data.
 
+An admin who lost their password gets a temporary one with
+`pnpm --filter api reset-password <username>`.
+
 After changing `apps/api/src/db/schema.ts`, run `pnpm --filter api db:generate` and commit the
 new files in `apps/api/drizzle/`.
 
 The icon is `apps/web/public/icons/icon.svg`; after changing it, render the PNG files beside it
 again at 180, 192 and 512 pixels.
+
+## Browser tests
+
+```sh
+pnpm --filter @topgym/e2e exec playwright install chromium   # once
+pnpm e2e
+```
+
+They build the app and start it with an API and a database of their own, `topgym_e2e`, on the server
+of `pnpm db:up`. The security policy is the one of the real server. To test an app that runs already,
+set `E2E_BASE_URL`, and `E2E_ADMIN` and `E2E_ADMIN_PASSWORD` to an admin who has chosen their
+password; `E2E_IGNORE_HTTPS_ERRORS=true` accepts a certificate made for a rehearsal. They leave two
+accounts behind each time, so do not point them at the app that people use.
+
+## Deployment
+
+`deploy/home/README.md` says how to install, update, back up and restore TopGYM on a server.
 
 ## Exercise data
 

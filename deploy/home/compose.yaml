@@ -1,0 +1,128 @@
+# TopGYM on a server of your own. README.md says how to install, update, back up and restore it.
+name: topgym
+
+x-service: &service
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  # Passes signals on and clears up after the health checks.
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  db:
+    <<: *service
+    image: postgres:16.16-trixie
+    user: postgres
+    environment:
+      POSTGRES_USER: topgym
+      POSTGRES_DB: topgym
+      POSTGRES_PASSWORD: &password ${POSTGRES_PASSWORD:?copy .env.example to .env and fill it in}
+    volumes:
+      - db:/var/lib/postgresql/data
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+    # Over the network, because while it is set up for the first time it answers only on its socket.
+    healthcheck:
+      test: ["CMD", "pg_isready", "--quiet", "--host=127.0.0.1", "--username=topgym"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 60s
+    mem_limit: 384m
+
+  api:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: deploy/home/Dockerfile
+      target: api
+    environment:
+      DATABASE_URL: postgres://topgym@db:5432/topgym
+      PGPASSWORD: *password
+      WEB_ORIGIN: ${WEB_ORIGIN:?copy .env.example to .env and fill it in}
+      HOST: 0.0.0.0
+      PORT: "3001"
+      # web hands on one address, and nothing else reaches this container.
+      TRUST_PROXY: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:3001/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+    stop_grace_period: 20s
+    mem_limit: 384m
+
+  web:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: deploy/home/Dockerfile
+      target: web
+    # Only for this machine; Tailscale Serve makes it an HTTPS address for the tailnet.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8096}:8080"
+    depends_on: [api]
+    # The program file asks for this one right, to use ports below 1024, and does not start without.
+    cap_add: [NET_BIND_SERVICE]
+    # The image would make a volume for each of the last two, and nothing is kept in them.
+    tmpfs: [/tmp, /data, /config]
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 128m
+
+  backup:
+    <<: *service
+    build:
+      context: ../..
+      dockerfile: deploy/home/Dockerfile
+      target: backup
+    user: ${BACKUP_USER:-1000:1000}
+    environment:
+      PGHOST: db
+      PGUSER: topgym
+      PGDATABASE: topgym
+      PGPASSWORD: *password
+    depends_on:
+      # Which has made its tables by then.
+      api:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ${BACKUP_DIR:-/data/apps/topgym-backups}
+        target: /backups
+        bind:
+          create_host_path: false
+      # 03:00 is meant as on the clock of this machine.
+      - /etc/localtime:/etc/localtime:ro
+    tmpfs: [/tmp]
+    healthcheck:
+      test: ["CMD", "backup.sh", "check"]
+      interval: 60s
+      timeout: 5s
+      retries: 1
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 256m
+
+volumes:
+  db:

@@ -1,0 +1,62 @@
+# Serves the web app and passes /api on. Tailscale Serve in front of it ends HTTPS.
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# Tailscale Serve writes the address of the phone into X-Forwarded-For. Its requests arrive
+		# from the gateway of Docker's network, which is in one of these ranges. Only IPv4, because
+		# the addresses of phones in the tailnet would count as private in IPv6 (fd7a:115c:a1e0::/48).
+		trusted_proxies static 172.16.0.0/12 192.168.0.0/16 10.0.0.0/8
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+:8080 {
+	encode zstd gzip
+
+	header {
+		# The hash is that of the <style> in index.html, as it is after the build; the browser tests
+		# fail when it no longer fits.
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-hd9YKjyVnCbJscWZnc25uYz7MzNa9smcQHft5NeIzNo='; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		# No Strict-Transport-Security: it would hold for every port of this host name, and with it
+		# for other services that use plain HTTP.
+	}
+
+	root /srv
+
+	# The names of the built files change with their contents. Everything else is asked for every
+	# time, so that a new version of the app is there at once.
+	@asset {
+		path /assets/*
+		file
+	}
+	@other not {
+		path /assets/*
+		file
+	}
+	header @asset Cache-Control "public, max-age=31536000, immutable"
+	header @other Cache-Control no-store
+
+	handle /api/* {
+		reverse_proxy api:3001 {
+			# Exactly one address, which the API believes: that of the phone.
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# A file of an older version is missing, and index.html in its place would only confuse.
+	handle /assets/* {
+		file_server
+	}
+
+	# The app itself knows its addresses.
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
