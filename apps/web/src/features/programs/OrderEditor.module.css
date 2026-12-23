@@ -1,0 +1,59 @@
+.workouts > li {
+  padding-bottom: var(--space-6);
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: var(--tap) minmax(0, 1fr) var(--tap) var(--tap);
+  align-items: center;
+  min-height: 3.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.entry button,
+.handle {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: var(--tap);
+}
+
+/* Dragging belongs to the handle; everywhere else a finger scrolls the page. */
+.handle {
+  justify-items: start;
+  color: var(--text-quiet);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.entry button[aria-disabled='true'] {
+  color: var(--line);
+}
+
+.entry button:active:not([aria-disabled='true']) {
+  background: var(--raised);
+}
+
+h2.name {
+  font-size: var(--size-heading);
+}
+
+.name {
+  padding-block: var(--space-2);
+  line-height: 1.2;
+}
+
+.dragged {
+  position: relative;
+  background: var(--floor);
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dragging > li:not(.dragged) {
+    transition: transform var(--press) var(--ease-out);
+  }
+}

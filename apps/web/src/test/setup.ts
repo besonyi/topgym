@@ -22,6 +22,11 @@ window.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
+// What is loaded on scrolling has a button, too.
+window.IntersectionObserver ??= class {
+  observe() {}
+  disconnect() {}
+} as unknown as typeof IntersectionObserver;
 window.scrollTo = () => {};
 
 afterEach(() => {

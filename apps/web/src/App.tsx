@@ -6,12 +6,12 @@ import { TabBar } from './components/TabBar';
 import { People } from './features/admin/People';
 import { TemporaryPasswordProvider } from './features/admin/TemporaryPassword';
 import { Gate } from './features/auth/Gate';
+import { ExerciseList } from './features/exercises/ExerciseList';
 import { ExerciseScreen } from './features/exercises/ExerciseScreen';
-import { ExercisesScreen } from './features/exercises/ExercisesScreen';
 import { PastWorkout } from './features/history/PastWorkout';
 import { Home } from './features/home/Home';
+import { ProgramList } from './features/programs/ProgramList';
 import { ProgramScreen } from './features/programs/ProgramScreen';
-import { ProgramsScreen } from './features/programs/ProgramsScreen';
 import { ChangePassword } from './features/settings/ChangePassword';
 import { Settings } from './features/settings/Settings';
 import { WorkoutScreen } from './features/workout/WorkoutScreen';
@@ -48,10 +48,10 @@ export const routes: RouteObject[] = [
             element: <WithTabs />,
             children: [
               { path: '/', element: <Home /> },
-              { path: '/programs', element: <ProgramsScreen /> },
+              { path: '/programs', element: <ProgramList /> },
               // Also /programs/new, the editor with a new program.
               { path: '/programs/:id', element: <ProgramScreen /> },
-              { path: '/exercises', element: <ExercisesScreen /> },
+              { path: '/exercises', element: <ExerciseList /> },
               { path: '/exercises/:id', element: <ExerciseScreen /> },
               { path: '/history/:id', element: <PastWorkout /> },
               { path: '/settings', element: <Settings /> },

@@ -6,11 +6,15 @@ interface SheetProps {
   onClose: () => void;
   /** False when closing by accident would lose something: then only its own buttons close it. */
   dismissible?: boolean;
+  /** As high as the screen allows, whatever is in it: for a list that gets shorter while someone types. */
+  tall?: boolean;
+  /** Its buttons, if the rest can be long: they stay in sight at the bottom. */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
 /** A question or short form that rises from the bottom, within reach of the thumb. Open while rendered. */
-export function Sheet({ title, onClose, dismissible = true, children }: SheetProps) {
+export function Sheet({ title, onClose, dismissible = true, tall = false, footer, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   /** Whether the press that is ending began beside the content. */
@@ -26,7 +30,7 @@ export function Sheet({ title, onClose, dismissible = true, children }: SheetPro
   return (
     <dialog
       ref={dialog}
-      className={styles.sheet}
+      className={`${styles.sheet} ${tall ? styles.tall : ''}`}
       aria-labelledby={titleId}
       onCancel={(event) => {
         // Also bubbles up from a file field, which is not about the sheet.
@@ -54,6 +58,7 @@ export function Sheet({ title, onClose, dismissible = true, children }: SheetPro
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>
+      {footer && <div className={styles.footer}>{footer}</div>}
     </dialog>
   );
 }

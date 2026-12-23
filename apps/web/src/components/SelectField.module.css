@@ -1,0 +1,30 @@
+.box {
+  position: relative;
+}
+
+.box select {
+  flex: 1;
+  min-width: 0;
+  padding: 0 calc(var(--space-4) + 1.5rem) 0 var(--space-4);
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  appearance: none;
+  background: none;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+}
+
+/* The list that opens is drawn by the browser. */
+.box option {
+  background: var(--floor);
+}
+
+.box svg {
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  color: var(--text-quiet);
+  transform: translateY(-50%);
+  pointer-events: none;
+}

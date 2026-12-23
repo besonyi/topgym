@@ -33,9 +33,34 @@ export const exercise = (id: string, nameEn: string, more: Partial<ExerciseSumma
 });
 
 export const EXERCISES = [
-  exercise('barbell-bench-press', 'Barbell Bench Press'),
-  exercise('plank', 'Plank', { measure: 'duration' }),
+  exercise('barbell-bench-press', 'Barbell Bench Press', {
+    aliases: ['Bench Press', 'BB Bench Press', 'Flat Bench Press'],
+    primaryMuscles: ['Chest'],
+    equipment: ['Barbell', 'Bench'],
+  }),
+  exercise('plank', 'Plank', { measure: 'duration', primaryMuscles: ['Core'], equipment: ['Bodyweight'] }),
 ];
+export const DUMBBELL_ROW = exercise('dumbbell-row', 'Dumbbell Row', {
+  primaryMuscles: ['Back'],
+  equipment: ['Dumbbell', 'Bench'],
+  defaultStepG: 1000,
+});
+export const PULL_UP = exercise('pull-up', 'Pull-Up', {
+  measure: 'bodyweight_reps',
+  takesAddedWeight: true,
+  primaryMuscles: ['Back'],
+  equipment: ['Pull-up Bar'],
+});
+export const ASSISTED_DIP = exercise('assisted-dip-machine', 'Assisted Dip Machine', {
+  weightIsAssistance: true,
+  primaryMuscles: ['Triceps'],
+  equipment: ['Machine'],
+});
+export const RIDE = exercise('steady-state-ride', 'Steady State Ride', {
+  measure: 'distance_time',
+  primaryMuscles: ['Quadriceps'],
+  equipment: ['Bicycle'],
+});
 
 export const reps = (sets: number, repsLow: number, repsHigh: number, weightG: number | null): TargetValues => ({
   kind: 'reps',

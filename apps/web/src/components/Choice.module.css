@@ -1,0 +1,49 @@
+.choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  padding: 0 0 var(--space-2);
+  font-weight: var(--weight-strong);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: var(--tap);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.option input {
+  appearance: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  background: var(--bg);
+}
+
+.option input:checked {
+  border: 0.45rem solid var(--text);
+}
+
+.label {
+  font-weight: var(--weight-strong);
+}
+
+.text {
+  grid-column: 2;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+}

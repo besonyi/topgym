@@ -1,0 +1,47 @@
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.head h2 {
+  min-width: 0;
+  font-size: var(--size-heading);
+}
+
+.head button {
+  flex: none;
+}
+
+.target {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared {
+  display: block;
+}
+
+.problem {
+  display: flex;
+  gap: var(--space-2);
+  font-size: var(--size-small);
+}
+
+.problem svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.note {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}

@@ -1,0 +1,40 @@
+.box {
+  overflow: hidden;
+}
+
+.box input {
+  padding: 0;
+  font-size: var(--size-figure);
+  text-align: center;
+}
+
+.box button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  background: var(--raised);
+}
+
+/* The outline of the field is for typing in it; the buttons have their own for keyboards. */
+.box:not(:has(input:focus)) {
+  outline: none;
+}
+
+.box:not(:has(input:focus, [aria-invalid])) {
+  border-color: var(--edge);
+}
+
+.box button:active {
+  background: var(--raised-pressed);
+}
+
+.box button:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .box button:hover {
+    background: var(--raised-pressed);
+  }
+}

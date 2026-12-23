@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { ExerciseSummary, WorkoutView } from '@topgym/shared';
+import type { WorkoutView } from '@topgym/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { queries } from '../../api';
@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../../components/Button';
 import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
+import { useExercisesById } from '../exercises/useExercisesById';
 import { InProgress } from './InProgress';
 import { NextWorkout } from './NextWorkout';
 import { nextWorkout } from './upcoming';
@@ -15,14 +16,12 @@ import { SkipSheet } from './SkipSheet';
 import { useStartWorkout } from './useStartWorkout';
 import styles from './Home.module.css';
 
-const byId = (exercises: ExerciseSummary[]) => new Map(exercises.map((exercise) => [exercise.id, exercise]));
-
 /** What to do next: go on with the workout in progress, or start one. */
 export function Home() {
   const { t } = useTranslation();
   const programs = useQuery(queries.programs);
   const current = useQuery(queries.currentWorkout);
-  const exercises = useQuery({ ...queries.exercises, select: byId });
+  const exercises = useExercisesById();
   const start = useStartWorkout();
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [skipping, setSkipping] = useState(false);

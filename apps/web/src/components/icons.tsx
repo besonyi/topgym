@@ -39,3 +39,7 @@ const line = (d: string) => icon(<path d={d} fill="none" stroke="currentColor" s
 export const BackIcon = line('M15 4 7 12l8 8');
 export const OpenIcon = line('m9 5 7 7-7 7');
 export const MoreIcon = line('m5 9 7 7 7-7');
+export const MinusIcon = line('M5 12h14');
+export const PlusIcon = line('M5 12h14M12 5v14');
+export const UpIcon = line('m5 15 7-7 7 7');
+export const HandleIcon = line('M4 8h16M4 16h16');

@@ -1,0 +1,23 @@
+.content,
+.form,
+.more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.content {
+  gap: var(--space-6);
+}
+
+.form {
+  gap: var(--space-4);
+}
+
+.more {
+  gap: var(--space-2);
+}
+
+.note {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
