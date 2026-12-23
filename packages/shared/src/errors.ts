@@ -8,6 +8,11 @@ export const ERROR_CODES = [
   'not_found',
   'username_taken',
   'cannot_disable_self',
+  'duplicate_block',
+  'measure_mismatch',
+  'program_changed',
+  'program_finished',
+  'program_not_active',
   'rate_limited',
   'internal',
 ] as const;

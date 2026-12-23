@@ -6,20 +6,13 @@ import {
 } from '@topgym/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 import { hashPassword, temporaryPassword } from '../auth/passwords';
 import type { SignInLimits } from '../auth/routes';
 import { endSignInsOf } from '../auth/sessions';
 import { people } from '../db/schema';
 import { requireAdmin } from '../http/auth';
 import { AppError } from '../http/errors';
-
-/** The person id of the URL; an id that could not be one is answered like an unknown one. */
-function personId(params: unknown): string {
-  const parsed = z.object({ id: z.uuid().toLowerCase() }).safeParse(params);
-  if (!parsed.success) throw new AppError(404, 'not_found');
-  return parsed.data.id;
-}
+import { idParam } from '../http/params';
 
 export function registerAdminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
   app.register(async (admin) => adminRoutes(admin, signInLimits), { prefix: '/api/admin' });
@@ -60,7 +53,7 @@ function adminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
   });
 
   app.post('/people/:id/reset-password', async (request): Promise<TemporaryPassword> => {
-    const id = personId(request.params);
+    const id = idParam(request.params);
     const password = temporaryPassword();
     const passwordHash = await hashPassword(password);
     const username = await db.transaction(async (tx) => {
@@ -81,7 +74,7 @@ function adminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
   });
 
   app.patch('/people/:id', async (request, reply) => {
-    const id = personId(request.params);
+    const id = idParam(request.params);
     const { disabled } = updatePersonSchema.parse(request.body);
     if (disabled && id === request.adminId) throw new AppError(409, 'cannot_disable_self');
     await db.transaction(async (tx) => {

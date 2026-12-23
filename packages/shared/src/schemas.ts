@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { SetRule } from './rules';
 
 export const LANGUAGES = ['en', 'ro'] as const;
 export const languageSchema = z.enum(LANGUAGES);
@@ -70,4 +71,115 @@ export interface PeopleList {
 /** The answer of creating a person or resetting their password; the only time it can be read. */
 export interface TemporaryPassword {
   temporaryPassword: string;
+}
+
+export const SET_RULES = ['reps_then_weight', 'weight_every_time'] as const satisfies readonly SetRule[];
+
+/** What a person may type into a target. The rules may take a target past these. */
+export const TARGET_LIMITS = {
+  sets: { min: 1, max: 20 },
+  repsLow: { min: 1, max: 100 },
+  repsHigh: { min: 1, max: 100 },
+  seconds: { min: 5, max: 3600 },
+  weightG: { min: 0, max: 1_000_000 },
+} as const;
+export type TargetNumber = keyof typeof TARGET_LIMITS;
+
+const limited = (name: TargetNumber) => z.int().min(TARGET_LIMITS[name].min).max(TARGET_LIMITS[name].max);
+
+/** `number` gives the schema of each number of a target. */
+const targetValues = (number: (name: TargetNumber) => z.ZodInt) =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('reps'),
+      sets: number('sets'),
+      repsLow: number('repsLow'),
+      repsHigh: number('repsHigh'),
+      weightG: number('weightG').nullable(),
+    }),
+    z.object({
+      kind: z.literal('hold'),
+      sets: number('sets'),
+      seconds: number('seconds'),
+      weightG: number('weightG').nullable(),
+    }),
+  ]);
+
+/** No control characters; PostgreSQL cannot store all of them. */
+const nameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u);
+
+const plannedBlock = (values: ReturnType<typeof targetValues>) =>
+  z
+    .object({
+      id: z.uuid().toLowerCase().optional(),
+      exerciseId: z.string().max(100).regex(/^[a-z0-9-]+$/),
+      restSeconds: z.int().min(0).max(600),
+      rule: z.enum(SET_RULES),
+      stepG: z.int().min(0).max(50_000),
+      values,
+    })
+    .refine(({ rule, values }) => {
+      if (values.kind === 'hold') return rule === 'reps_then_weight';
+      return rule === 'weight_every_time' ? values.repsLow === values.repsHigh : values.repsLow <= values.repsHigh;
+    });
+
+const programShape = (values: ReturnType<typeof targetValues>) => ({
+  name: nameSchema,
+  weeks: z.int().min(1).max(52),
+  plannedWorkouts: z
+    .array(
+      z.object({
+        id: z.uuid().toLowerCase().optional(),
+        name: nameSchema,
+        blocks: z.array(plannedBlock(values)).min(1).max(20),
+      }),
+    )
+    .min(1)
+    .max(14),
+});
+
+/** A new program. */
+export const programInputSchema = z.object(programShape(targetValues(limited)));
+export type ProgramInput = z.infer<typeof programInputSchema>;
+export type PlannedBlockInput = ProgramInput['plannedWorkouts'][number]['blocks'][number];
+
+/**
+ * A changed program, with the version it was based on. Its target numbers are not held to
+ * TARGET_LIMITS here: one that the rules took past a limit has to come back unchanged, and only
+ * the API knows which those are.
+ */
+export const programUpdateSchema = z.object({
+  ...programShape(targetValues(() => z.int())),
+  version: z.int(),
+});
+export type ProgramUpdate = z.infer<typeof programUpdateSchema>;
+
+export const PROGRAM_STATUSES = ['inactive', 'active', 'finished'] as const;
+export type ProgramStatus = (typeof PROGRAM_STATUSES)[number];
+
+/** A block with the current values of its target. */
+export interface PlannedBlockView extends PlannedBlockInput {
+  id: string;
+  missCount: number;
+}
+
+export interface PlannedWorkoutView {
+  id: string;
+  name: string;
+  blocks: PlannedBlockView[];
+}
+
+export interface ProgramView extends ProgramInput {
+  id: string;
+  /** Raised by every change to the program or one of its targets; a PUT sends it back. */
+  version: number;
+  status: ProgramStatus;
+  week: number;
+  /** Null until the program is first activated, and once it is finished. */
+  nextPlannedWorkoutId: string | null;
+  plannedWorkouts: PlannedWorkoutView[];
+}
+
+export interface ProgramList {
+  programs: ProgramView[];
 }
