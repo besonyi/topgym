@@ -1,7 +1,6 @@
 import type { ExerciseSummary, WorkoutBlockView, WorkoutView } from '@topgym/shared';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasCode } from '../../api';
 import { Button } from '../../components/Button';
 import { DotsIcon } from '../../components/icons';
 import { ErrorNotice } from '../../components/Notice';
@@ -23,7 +22,7 @@ import { SetSheet } from './SetSheet';
 import { SwapSheet } from './SwapSheet';
 import { UnsavedSets } from './UnsavedSets';
 import { useBlockChanges } from './useBlockChanges';
-import { NotAllSaved, useEndWorkout } from './useEndWorkout';
+import { isAsked, useEndWorkout } from './useEndWorkout';
 import { useSetEntry } from './useSetEntry';
 import { useSettled } from './useSettled';
 import { useWakeLock } from './useWakeLock';
@@ -100,7 +99,7 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
     close();
     finish.mutate(undefined, {
       // The second one when the sets were deleted on another phone.
-      onError: (error) => (error instanceof NotAllSaved || hasCode(error, 'empty_workout')) && show('finish'),
+      onError: (error) => isAsked(error) && show('finish'),
     });
   };
 
@@ -198,7 +197,7 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
   const floor = (
     <div className={styles.floor}>
       {rest?.workoutId === workout.id && <RestTimer rest={rest} onAdd={addRest} onStop={stopRest} />}
-      {finish.isError && open === null && <ErrorNotice error={finish.error} />}
+      {finish.isError && open === null && !isAsked(finish.error) && <ErrorNotice error={finish.error} />}
       <div className={isEntering ? styles.log : undefined}>
         {isEntering && (
           <WarmUpToggle

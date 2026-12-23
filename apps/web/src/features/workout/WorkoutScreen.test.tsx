@@ -683,6 +683,21 @@ describe('finishing', () => {
     await waitFor(() => expect(path()).toBe('/history/workout-1'));
   });
 
+  it('says nothing more about a set that was not saved, once someone goes on training', async () => {
+    const late = lateAnswer();
+    const { api, user } = open({ blocks: [plank()] }, { [PUT]: late.route });
+    await showing('Plank');
+    await log(user);
+    await tap(user, 'Finish workout');
+    await late.arrive(OFFLINE);
+    expect(await screen.findByRole('dialog', { name: 'Not everything is saved' })).toBeVisible();
+    await user.click(within(sheet()).getByRole('button', { name: 'Go on training' }));
+
+    expect(screen.queryByText('Something went wrong. Try again.')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Not saved: Plank');
+    expect(api.count(FINISH)).toBe(0);
+  });
+
   it('does not move someone who left meanwhile, but no longer offers to continue', async () => {
     const late = lateAnswer();
     const done = { blocks: [plank({ sets: [{ ...doneSet('done-1', 0, null), reps: null, seconds: 45 }] })] };

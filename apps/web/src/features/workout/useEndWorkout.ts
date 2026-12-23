@@ -10,6 +10,9 @@ import { forgetCurrent } from './storeWorkout';
 /** A set logged just before finishing could not be saved. */
 export class NotAllSaved extends Error {}
 
+/** Whether the sheet about finishing says what is wrong; the error has no words of its own then. */
+export const isAsked = (error: unknown): boolean => error instanceof NotAllSaved || hasCode(error, 'empty_workout');
+
 /** Finishing and discarding. Both wait for the sets logged before, and both can be repeated. */
 export function useEndWorkout(workoutId: string, saving: Saving) {
   const client = useQueryClient();
