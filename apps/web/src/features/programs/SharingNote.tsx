@@ -40,7 +40,13 @@ export function SharingNote({ draft, planned, block, changed, isTwice, exercise 
     });
   }
   return (
-    <p role="status" className={`${styles.sharing} ${isTwice ? styles.problem : ''}`}>
+    <p
+      role="status"
+      // Where Done leads when it cannot take the block.
+      tabIndex={isTwice ? -1 : undefined}
+      data-wrong={isTwice || undefined}
+      className={`${styles.sharing} ${isTwice ? styles.problem : ''}`}
+    >
       {isTwice && <ProblemIcon />}
       {text}
     </p>

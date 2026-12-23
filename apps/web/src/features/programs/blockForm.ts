@@ -1,4 +1,5 @@
 import {
+  PROGRAM_LIMITS,
   TARGET_LIMITS,
   type ExerciseSummary,
   type SetRule,
@@ -27,9 +28,6 @@ export interface BlockForm {
 type Field = Exclude<keyof BlockForm, 'rule' | 'repsOnly'>;
 export type BlockErrors = Partial<Record<Field, string>>;
 
-export const REST_LIMITS = { min: 0, max: 600 };
-export const MAX_STEP_G = 50_000;
-
 export const takesWeight = ({ measure, takesAddedWeight }: ExerciseSummary): boolean =>
   measure === 'weight_reps' || takesAddedWeight;
 
@@ -54,31 +52,36 @@ export function formOf({ rule, stepG, restSeconds, values }: DraftBlock, exercis
 
 /**
  * Reads the fields: a changed `block`, or what is wrong. The limits are those of the API, which
- * leaves a number alone that the rules have taken past them.
+ * takes a number past them only where the rules had taken a target to it: `known` are the targets
+ * of this exercise in the saved program.
  */
 export function readForm(
   form: BlockForm,
   block: DraftBlock,
   exercise: ExerciseSummary,
+  known: TargetValues[] = [],
 ): { block: DraftBlock; errors?: undefined } | { block?: undefined; errors: BlockErrors } {
   const { t } = i18n;
   const errors: BlockErrors = {};
-  const before: Partial<Record<TargetNumber, number | null>> = block.values;
+  const isKnown = (name: TargetNumber, value: number | null) =>
+    known.some((values: Partial<Record<TargetNumber, number | null>>) => values[name] === value);
 
-  const whole = (field: Field, { min, max }: { min: number; max: number }, known?: number | null): number => {
+  const whole = (field: Field, { min, max }: { min: number; max: number }, name?: TargetNumber): number => {
     const value = parseNumber(form[field]);
-    if (value !== null && Number.isInteger(value) && ((value >= min && value <= max) || value === known)) return value;
+    if (value !== null && Number.isInteger(value) && ((value >= min && value <= max) || (name && isKnown(name, value)))) {
+      return value;
+    }
     errors[field] = t('editor.wholeNumber', { min, max });
     return NaN;
   };
-  const target = (field: Field, name: TargetNumber) => whole(field, TARGET_LIMITS[name], before[name]);
+  const target = (field: Field, name: TargetNumber) => whole(field, TARGET_LIMITS[name], name);
 
   const sets = target('sets', 'sets');
   let weightG: number | null = null;
   if (takesWeight(exercise) && form.weight.trim()) {
     const { max } = TARGET_LIMITS.weightG;
     weightG = parseGrams(form.weight);
-    if (weightG === null || (weightG > max && weightG !== before.weightG)) {
+    if (weightG === null || (weightG > max && !isKnown('weightG', weightG))) {
       errors.weight = t('block.weightWrong', { max: max / 1000 });
     }
   }
@@ -96,12 +99,13 @@ export function readForm(
   let { stepG } = block;
   if (canGetHeavier(exercise)) {
     stepG = form.repsOnly ? 0 : (parseGrams(form.step) ?? 0);
-    if (!form.repsOnly && (stepG <= 0 || stepG > MAX_STEP_G)) {
-      errors.step = t('block.stepWrong', { max: MAX_STEP_G / 1000 });
+    const { max } = PROGRAM_LIMITS.stepG;
+    if (!form.repsOnly && (stepG <= 0 || stepG > max)) {
+      errors.step = t('block.stepWrong', { max: max / 1000 });
     }
   }
 
-  const restSeconds = whole('rest', REST_LIMITS);
+  const restSeconds = whole('rest', PROGRAM_LIMITS.restSeconds);
   if (Object.keys(errors).length > 0) return { errors };
   return { block: { ...block, rule: form.rule, stepG, restSeconds, values } };
 }

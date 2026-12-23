@@ -51,9 +51,18 @@ describe('the fields of a block', () => {
     }
   });
 
-  it('leave a number that the rules took past its limit, but take no other past it', () => {
-    const block = blockOf(bench, { values: reps(3, 99, 103, 1_002_500) });
-    expect(read({ rest: '60' }, block).block?.values).toEqual(block.values);
-    expect(read({ high: '104' }, block).errors).toHaveProperty('high');
+  it('take a number past its limit only if the saved program has it, whatever the block has now', () => {
+    const known = [reps(3, 99, 103, 1_002_500)];
+    const typed = { low: '99', high: '103', weight: '1002,5' };
+    const readKnown = (more: Partial<BlockForm>) => {
+      const block = blockOf();
+      return readForm({ ...formOf(block, bench), ...typed, ...more }, block, bench, known);
+    };
+    expect(readKnown({}).block?.values).toEqual(known[0]);
+    expect(readKnown({ high: '104' }).errors).toHaveProperty('high');
+    expect(read(typed).errors).toEqual({
+      high: 'Enter a whole number from 1 to 100.',
+      weight: 'Enter 0 to 1000 kg, or leave it empty.',
+    });
   });
 });

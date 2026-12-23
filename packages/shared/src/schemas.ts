@@ -105,8 +105,24 @@ const targetValues = (number: (name: TargetNumber) => z.ZodInt) =>
     }),
   ]);
 
+/** What a program and its parts are held to, beside the numbers of its targets. */
+export const PROGRAM_LIMITS = {
+  /** Of a program and of a planned workout. */
+  nameLength: { min: 1, max: 60 },
+  weeks: { min: 1, max: 52 },
+  plannedWorkouts: { min: 1, max: 14 },
+  blocks: { min: 1, max: 20 },
+  restSeconds: { min: 0, max: 600 },
+  stepG: { min: 0, max: 50_000 },
+} as const;
+
+const within = <Schema extends { min(value: number): Schema; max(value: number): Schema }>(
+  schema: Schema,
+  name: keyof typeof PROGRAM_LIMITS,
+): Schema => schema.min(PROGRAM_LIMITS[name].min).max(PROGRAM_LIMITS[name].max);
+
 /** No control characters; PostgreSQL cannot store all of them. */
-const nameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u);
+const nameSchema = within(z.string().trim(), 'nameLength').regex(/^\P{Cc}*$/u);
 
 export const exerciseIdSchema = z.string().max(100).regex(/^[a-z0-9-]+$/);
 
@@ -115,9 +131,9 @@ const plannedBlock = (values: ReturnType<typeof targetValues>) =>
     .object({
       id: z.uuid().toLowerCase().optional(),
       exerciseId: exerciseIdSchema,
-      restSeconds: z.int().min(0).max(600),
+      restSeconds: within(z.int(), 'restSeconds'),
       rule: z.enum(SET_RULES),
-      stepG: z.int().min(0).max(50_000),
+      stepG: within(z.int(), 'stepG'),
       values,
     })
     .refine(({ rule, values }) => {
@@ -127,17 +143,17 @@ const plannedBlock = (values: ReturnType<typeof targetValues>) =>
 
 const programShape = (values: ReturnType<typeof targetValues>) => ({
   name: nameSchema,
-  weeks: z.int().min(1).max(52),
-  plannedWorkouts: z
-    .array(
+  weeks: within(z.int(), 'weeks'),
+  plannedWorkouts: within(
+    z.array(
       z.object({
         id: z.uuid().toLowerCase().optional(),
         name: nameSchema,
-        blocks: z.array(plannedBlock(values)).min(1).max(20),
+        blocks: within(z.array(plannedBlock(values)), 'blocks'),
       }),
-    )
-    .min(1)
-    .max(14),
+    ),
+    'plannedWorkouts',
+  ),
 });
 
 /** What a person enters for a program. */

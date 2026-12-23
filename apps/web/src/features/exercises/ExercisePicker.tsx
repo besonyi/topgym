@@ -1,6 +1,7 @@
 import type { ExerciseSummary, TargetValues } from '@topgym/shared';
+import { useState } from 'react';
 import { Row } from '../../components/Row';
-import { exerciseDetail, ExerciseSearch } from './ExerciseSearch';
+import { exerciseDetail, ExerciseSearch, START } from './ExerciseSearch';
 
 interface ExercisePickerProps {
   onPick: (exercise: ExerciseSummary) => void;
@@ -13,8 +14,11 @@ const ONLY = { hold: isHeld, reps: (exercise: ExerciseSummary) => !isHeld(exerci
 
 /** Search and pick one exercise. Goes into a `Sheet` with `tall`. */
 export function ExercisePicker({ onPick, kind }: ExercisePickerProps) {
+  const [search, setSearch] = useState(START);
   return (
     <ExerciseSearch
+      search={search}
+      onSearch={setSearch}
       only={kind && ONLY[kind]}
       row={(exercise) => (
         <Row

@@ -1,3 +1,4 @@
+import { PROGRAM_LIMITS } from '@topgym/shared';
 import i18n from '../../i18n';
 import type { Draft } from './draft';
 
@@ -14,7 +15,8 @@ export const nextDayName = (draft: Draft): string => DAY_NAMES().find(isFree(dra
 /** For a copy: "Push" gives "Push 2", and "Day A" the next day. */
 export function copyName(draft: Draft, name: string): string {
   if (DAY_NAMES().includes(name)) return nextDayName(draft);
-  const base = name.replace(/ \d+$/, '').slice(0, 56).trim();
+  // With room for the number.
+  const base = name.replace(/ \d+$/, '').slice(0, PROGRAM_LIMITS.nameLength.max - 4).trim();
   for (let number = 2; ; number += 1) {
     if (isFree(draft)(`${base} ${number}`)) return `${base} ${number}`;
   }

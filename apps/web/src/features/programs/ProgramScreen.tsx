@@ -7,8 +7,10 @@ import { queries } from '../../api';
 import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
+import { useUnsavedWork } from '../../unsavedWork';
 import { useExercisesById } from '../exercises/useExercisesById';
-import { ProgramEditor } from './ProgramEditor';
+import { ProgramEditor, type UnsavedProgram } from './ProgramEditor';
+import type { DraftOrigin } from './useSaveProgram';
 
 /** `/programs/new` and `/programs/:id`: the editor, once there is what it needs. */
 export function ProgramScreen() {
@@ -19,27 +21,33 @@ export function ProgramScreen() {
 function NewProgram() {
   const { t } = useTranslation();
   const exercises = useExercisesById();
-  // Made once for this draft, so that saving it again cannot create a second program.
-  const [id] = useState(() => crypto.randomUUID());
+  const [left, keep] = useUnsavedWork<UnsavedProgram>('program/new');
+  // The id is made once for this draft, so that saving it again cannot create a second program.
+  const [origin] = useState<DraftOrigin>(() => left?.origin ?? { id: crypto.randomUUID() });
   if (!exercises.data) return <NotYet title={t('editor.newTitle')} waitingFor={[exercises]} />;
-  return <ProgramEditor origin={{ id }} exercises={exercises.data} />;
+  return <ProgramEditor origin={origin} left={left} onUnsaved={keep} exercises={exercises.data} />;
 }
 
 function SavedProgram({ id }: { id: string }) {
   const { t } = useTranslation();
   const exercises = useExercisesById();
   const program = useQuery({ ...queries.program(id), staleTime: 0 });
+  const [left, keep] = useUnsavedWork<UnsavedProgram>(`program/${id}`);
   /** What is being edited. Later answers do not touch it: that would drop the changes. */
-  const [opened, setOpened] = useState<ProgramView>();
+  const [opened, setOpened] = useState(left?.program);
   // Not what an earlier visit left in the cache: it could only be refused when it is saved.
   if (!opened && program.isSuccess && program.isFetchedAfterMount && !program.isFetching) setOpened(program.data);
 
-  if (!opened || !exercises.data) return <NotYet title={t('editor.editTitle')} waitingFor={[program, exercises]} />;
+  if (!opened || !exercises.data) {
+    return <NotYet title={t('editor.editTitle')} waitingFor={opened ? [exercises] : [program, exercises]} />;
+  }
   return (
     <ProgramEditor
       key={opened.version}
       origin={opened}
       program={opened}
+      left={opened === left?.program ? left : undefined}
+      onUnsaved={keep}
       exercises={exercises.data}
       onReloaded={setOpened}
     />

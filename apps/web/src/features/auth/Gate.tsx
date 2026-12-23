@@ -9,6 +9,7 @@ import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { forgetPerson } from '../../queryClient';
 import { useSignInNumber } from '../../signInScope';
+import { useUnsavedStore } from '../../unsavedWork';
 import { FirstPassword } from './FirstPassword';
 import { SignIn } from './SignIn';
 import { isSigningOut } from './useSignOut';
@@ -24,13 +25,14 @@ export function usePerson(): Person {
 
 /**
  * Lets nobody past who is not signed in or still has a temporary password. The address stays, so
- * the same person goes on where they were.
+ * the same person goes on where they were, with what they had not saved yet.
  */
 export function Gate() {
   const { t } = useTranslation();
   const { data: person, error, isFetching, refetch } = useQuery(queries.me);
   const client = useQueryClient();
   const navigate = useNavigate();
+  const unsaved = useUnsavedStore();
   const id = person === undefined ? undefined : (person?.id ?? null);
   const signIn = useSignInNumber();
   /** Whose screens are there, and since which sign-in: everything loaded belongs to that one. */
@@ -44,12 +46,16 @@ export function Gate() {
     const leaving = id === null && isSigningOut(client);
     forgetPerson(client);
     setShown({ id, signIn });
-    if (leaving) void navigate('/', { replace: true });
+    if (leaving) {
+      unsaved.forget();
+      void navigate('/', { replace: true });
+    }
     if (id === null) return;
+    unsaved.openFor(id);
     // What someone else had open is not theirs.
     if (lastId.current && lastId.current !== id) void navigate('/', { replace: true });
     lastId.current = id;
-  }, [id, signIn, outdated, client, navigate]);
+  }, [id, signIn, outdated, client, navigate, unsaved]);
 
   if (person === undefined) {
     return (

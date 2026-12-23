@@ -14,7 +14,9 @@ interface PlannedWorkoutSheetProps {
   isOnly: boolean;
   /** No room for a copy. */
   isFull: boolean;
-  onChanged: () => void;
+  /** The name as it was changed; none as long as it was not. */
+  typed?: string;
+  onType: (name: string) => void;
   onClose: () => void;
   onRename: (name: string) => void;
   /** With the name as it stands in the field. */
@@ -23,9 +25,9 @@ interface PlannedWorkoutSheetProps {
 }
 
 export function PlannedWorkoutSheet(props: PlannedWorkoutSheetProps) {
-  const { planned, isOnly, isFull, onChanged, onClose, onRename, onCopy, onRemove } = props;
+  const { planned, isOnly, isFull, typed, onType, onClose, onRename, onCopy, onRemove } = props;
   const { t } = useTranslation();
-  const [name, setName] = useState(planned.name);
+  const name = typed ?? planned.name;
   const [problem, setProblem] = useState<string>();
   const [form, focusWrong] = useFocusWrong<HTMLFormElement>();
 
@@ -55,9 +57,8 @@ export function PlannedWorkoutSheet(props: PlannedWorkoutSheetProps) {
           enterKeyHint="done"
           error={problem}
           onChange={(event) => {
-            setName(cleanName(event.target.value));
+            onType(cleanName(event.target.value));
             setProblem(undefined);
-            onChanged();
           }}
         />
         <Button type="submit" variant="primary">

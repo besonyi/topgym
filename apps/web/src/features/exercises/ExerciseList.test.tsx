@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { createQueryClient } from '../../queryClient';
@@ -29,6 +29,28 @@ describe('the exercise list', () => {
     expect(names()).toEqual(['Dumbbell Row', 'Pull-Up']);
     await user.selectOptions(screen.getByLabelText('Equipment'), 'Dumbbell');
     expect(names()).toEqual(['Dumbbell Row']);
+  });
+
+  it('is as it was left when coming back from an exercise, and fresh when coming from elsewhere', async () => {
+    const { user, router } = open(MANY.concat(LIST));
+    await user.type(await screen.findByLabelText('Search'), 'squat');
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    const back = [
+      () => user.click(screen.getByRole('link', { name: 'Back' })),
+      () => act(() => router.navigate(-1)),
+    ];
+    for (const goBack of back) {
+      await user.click(screen.getByRole('link', { name: /^Squat 3$/ }));
+      expect(screen.queryByLabelText('Search')).not.toBeInTheDocument();
+      await goBack();
+      expect(screen.getByLabelText('Search')).toHaveValue('squat');
+      expect(names()).toHaveLength(80);
+    }
+    await user.selectOptions(screen.getByLabelText('Muscle'), 'Back');
+    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    await user.click(screen.getByRole('link', { name: 'Exercises' }));
+    expect(await screen.findByLabelText('Search')).toHaveValue('');
+    expect(screen.getByLabelText('Muscle')).toHaveValue('');
   });
 
   it('says when nothing fits, and how to go on', async () => {

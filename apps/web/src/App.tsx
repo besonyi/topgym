@@ -6,6 +6,7 @@ import { TabBar } from './components/TabBar';
 import { People } from './features/admin/People';
 import { TemporaryPasswordProvider } from './features/admin/TemporaryPassword';
 import { Gate } from './features/auth/Gate';
+import { ExerciseArea } from './features/exercises/ExerciseArea';
 import { ExerciseList } from './features/exercises/ExerciseList';
 import { ExerciseScreen } from './features/exercises/ExerciseScreen';
 import { PastWorkout } from './features/history/PastWorkout';
@@ -16,6 +17,7 @@ import { ChangePassword } from './features/settings/ChangePassword';
 import { Settings } from './features/settings/Settings';
 import { WorkoutScreen } from './features/workout/WorkoutScreen';
 import { Crashed, NotFound } from './features/Problems';
+import { UnsavedWorkProvider } from './unsavedWork';
 
 /** Every screen, whether or not it has the tab bar. */
 function Shell() {
@@ -51,8 +53,14 @@ export const routes: RouteObject[] = [
               { path: '/programs', element: <ProgramList /> },
               // Also /programs/new, the editor with a new program.
               { path: '/programs/:id', element: <ProgramScreen /> },
-              { path: '/exercises', element: <ExerciseList /> },
-              { path: '/exercises/:id', element: <ExerciseScreen /> },
+              {
+                path: '/exercises',
+                element: <ExerciseArea />,
+                children: [
+                  { index: true, element: <ExerciseList /> },
+                  { path: ':id', element: <ExerciseScreen /> },
+                ],
+              },
               { path: '/history/:id', element: <PastWorkout /> },
               { path: '/settings', element: <Settings /> },
               { path: '/settings/password', element: <ChangePassword /> },
@@ -76,7 +84,9 @@ export function App({ client, router }: AppProps) {
   return (
     <QueryClientProvider client={client}>
       <TemporaryPasswordProvider>
-        <RouterProvider router={router} />
+        <UnsavedWorkProvider>
+          <RouterProvider router={router} />
+        </UnsavedWorkProvider>
       </TemporaryPasswordProvider>
     </QueryClientProvider>
   );

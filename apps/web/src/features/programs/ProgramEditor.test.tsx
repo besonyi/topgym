@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { NewProgramInput, ProgramUpdate, ProgramView } from '@topgym/shared';
+import type { NewProgramInput, PlannedBlockView, ProgramUpdate, ProgramView } from '@topgym/shared';
 import { queryKeys } from '../../api';
-import { failure, fakeApi, lateAnswer, OFFLINE, SIGNED_OUT } from '../../test/fakeApi';
+import { failure, fakeApi, lateAnswer, NO_CONTENT, OFFLINE, SIGNED_OUT } from '../../test/fakeApi';
 import {
   ASSISTED_DIP,
   DUMBBELL_ROW,
@@ -234,6 +234,30 @@ describe('a block', () => {
     expect(field('Goes down by, kg')).toHaveValue('2.5');
   });
 
+  it('has a step that minus takes down to half a kilogram, and not to nothing', async () => {
+    const { user } = open('/programs/new');
+    await pick(user, 'Dumbbell Row');
+    await user.click(button('Less: Goes up by, kg'));
+    expect(field('Goes up by, kg')).toHaveValue('0.5');
+    await user.click(button('Less: Goes up by, kg'));
+    expect(field('Goes up by, kg')).toHaveValue('0.5');
+  });
+
+  it('takes a number past its limit again that the saved program has', async () => {
+    const bench = plannedBlock('barbell-bench-press', reps(3, 98, 103, 60_000));
+    const { user } = open('/programs/program-1', {
+      'GET /api/programs/program-1': shared({ plannedWorkouts: [plannedWorkout('push', 'Push', [bench])] }),
+    });
+    await openBench(user, 'Push');
+    await type(user, 'Reps to', '100');
+    await done(user);
+    await openBench(user, 'Push');
+    await type(user, 'Reps to', '103');
+    await done(user);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button(/Barbell Bench Press/)).toHaveTextContent('3 × 98–103');
+  });
+
   it('has one number of reps when weight is added every time', async () => {
     const { user } = open('/programs/new');
     await pick(user, 'Barbell Bench Press');
@@ -252,7 +276,7 @@ describe('a block', () => {
     const text = 'Day A already has this exercise with the same sets, reps and rule. Change one of these.';
     expect(screen.getByText(text)).toBeVisible();
     await done(user);
-    expect(sheet()).toBeInTheDocument();
+    expect(screen.getByText(text)).toHaveFocus();
     await user.click(button('More: Seconds'));
     expect(screen.queryByText(text)).not.toBeInTheDocument();
     await done(user);
@@ -315,6 +339,95 @@ describe('a shared target', () => {
     await user.click(button('Less: Weight, kg'));
     await done(user);
     expect(screen.getAllByText(/3 × 8–12, 57.5 kg/)).toHaveLength(3);
+  });
+});
+
+describe('a rule that makes a block join another target', () => {
+  /** The same exercise in both, by another rule and with another weight and step. */
+  const apart = (push: Partial<PlannedBlockView>, pull: Partial<PlannedBlockView>) => {
+    const bench = plannedBlock('barbell-bench-press', reps(3, 8, 12, 60_000));
+    return shared({
+      plannedWorkouts: [
+        plannedWorkout('push', 'Push', [{ ...bench, id: 'bench-push', targetId: 'target-push', ...push }]),
+        plannedWorkout('pull', 'Pull', [{ ...bench, id: 'bench-pull', targetId: 'target-pull', ...pull }]),
+      ],
+    });
+  };
+  const everyTime = (weightG: number, stepG: number) =>
+    ({ rule: 'weight_every_time', stepG, values: reps(3, 8, 8, weightG) }) as const;
+  const start = (saved: ProgramView) =>
+    open('/programs/program-1', { 'GET /api/programs/program-1': saved, 'PUT /api/programs/program-1': saved });
+  const choose = (user: User, name: string) => user.click(screen.getByRole('radio', { name }));
+  const sent = (api: ReturnType<typeof fakeApi>) =>
+    lastPut(api).plannedWorkouts.map(({ blocks: [{ rule, stepG, values }] }) => [rule, stepG, values.weightG]);
+
+  it('takes its weight and its step', async () => {
+    const { api, user } = start(apart({}, everyTime(80_000, 5000)));
+    await openBench(user, 'Push');
+    await choose(user, 'Add weight every time');
+    expect(sheet()).toHaveTextContent('Shares its target with Pull.');
+    expect(field('Weight, kg')).toHaveValue('80');
+    expect(field('Goes up by, kg')).toHaveValue('5');
+    await done(user);
+    await save(user);
+    await screen.findByRole('status');
+    expect(sent(api)).toEqual([
+      ['weight_every_time', 5000, 80_000],
+      ['weight_every_time', 5000, 80_000],
+    ]);
+  });
+
+  it('does so in the other direction, too', async () => {
+    const { api, user } = start(apart({ values: reps(3, 8, 8, 60_000) }, everyTime(80_000, 5000)));
+    await openBench(user, 'Pull');
+    await choose(user, 'Add reps, then weight');
+    expect(sheet()).toHaveTextContent('Shares its target with Push.');
+    expect(field('Weight, kg')).toHaveValue('60');
+    expect(field('Goes up by, kg')).toHaveValue('2.5');
+    await done(user);
+    await save(user);
+    await screen.findByRole('status');
+    expect(sent(api)).toEqual([
+      ['reps_then_weight', 2500, 60_000],
+      ['reps_then_weight', 2500, 60_000],
+    ]);
+  });
+
+  it('gives the block its own weight and step back when the rule is changed back', async () => {
+    const { user } = start(apart({}, everyTime(80_000, 5000)));
+    await openBench(user, 'Push');
+    // Each rule says what choosing it would give, with the step of the target it leads to.
+    const lines = ['Do 12 reps in all 3 sets: next time 2.5 kg more, from 8 reps again.', 'Do 8 reps in all 3 sets: next time 5 kg more.'];
+    for (const line of lines) expect(screen.getByText(line)).toBeVisible();
+    await choose(user, 'Add weight every time');
+    for (const line of lines) expect(screen.getByText(line)).toBeVisible();
+    await choose(user, 'Add reps, then weight');
+    expect(field('Weight, kg')).toHaveValue('60');
+    expect(field('Goes up by, kg')).toHaveValue('2.5');
+  });
+
+  it('keeps "Reps only" and leaving it as chosen, with the weight of the target', async () => {
+    const pullUp = { exerciseId: 'pull-up' };
+    const saved = apart(
+      { ...pullUp, rule: 'weight_every_time', stepG: 1000, values: reps(3, 8, 8, 5000) },
+      { ...pullUp, stepG: 2500, values: reps(3, 8, 8, 10_000) },
+    );
+    const { api, user } = start(saved);
+    await user.click(within(await screen.findByRole('region', { name: 'Push' })).getByRole('button', { name: /Pull-Up/ }));
+    await choose(user, 'Reps only');
+    expect(sheet()).toHaveTextContent('Shares its target with Pull.');
+    expect(screen.getByRole('radio', { name: 'Reps only' })).toBeChecked();
+    expect(field('Added weight, kg')).toHaveValue('10');
+    await choose(user, 'Add reps, then weight');
+    expect(field('Goes up by, kg')).toHaveValue('2.5');
+    await choose(user, 'Reps only');
+    await done(user);
+    await save(user);
+    await screen.findByRole('status');
+    expect(sent(api)).toEqual([
+      ['reps_then_weight', 0, 10_000],
+      ['reps_then_weight', 0, 10_000],
+    ]);
   });
 });
 
@@ -437,6 +550,34 @@ describe('changing a program', () => {
     expect(field('Weeks')).toHaveAccessibleDescription('You are in week 3, so this finishes the program.');
   });
 
+  it('says that removing the last workout still to come finishes it', async () => {
+    const last = shared({ weeks: 3, nextPlannedWorkoutId: 'pull' });
+    const { user } = open('/programs/program-1', { 'GET /api/programs/program-1': last });
+    const text = 'No workout is left in week 3, the last one, so this finishes the program.';
+    await user.click(await screen.findByRole('button', { name: 'Change Push' }));
+    await user.click(button('Remove this workout'));
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    // Another one in its place is still to come.
+    await user.click(button('Add workout'));
+    await user.click(button('Change Pull'));
+    await user.click(button('Remove this workout'));
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
+  it('says so only while nothing takes the place of the removed one', async () => {
+    const last = shared({ weeks: 3, nextPlannedWorkoutId: 'pull' });
+    const { user } = open('/programs/program-1', { 'GET /api/programs/program-1': last });
+    const text = 'No workout is left in week 3, the last one, so this finishes the program.';
+    await user.click(await screen.findByRole('button', { name: 'Change Pull' }));
+    await user.click(button('Remove this workout'));
+    expect(screen.getByText(text)).toBeVisible();
+    await user.click(button('More: Weeks'));
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+    await user.click(button('Less: Weeks'));
+    await user.click(button('Add workout'));
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
+  });
+
   it('says when it no longer exists', async () => {
     open('/programs/program-1', { 'GET /api/programs/program-1': failure(404, 'not_found') });
     expect(await screen.findByRole('alert')).toHaveTextContent('This no longer exists.');
@@ -495,19 +636,151 @@ describe('leaving', () => {
     await user.click(screen.getByRole('link', { name: 'Home' }));
     expect(path()).toBe('/');
   });
+});
 
-  it('keeps nothing when the sign-in ends', async () => {
-    const { api, client, user, path } = open('/programs/program-1', { 'POST /api/auth/sign-in': person() });
+describe('when the sign-in ends with something not saved', () => {
+  const NOTE = 'Your changes are back, but not saved yet.';
+  const PUT = 'PUT /api/programs/program-1';
+  const IVO = person({ id: 'p-ivo', username: 'ivo' });
+
+  async function signIn(api: ReturnType<typeof fakeApi>, user: User, who = person()) {
+    await user.type(await screen.findByLabelText('Username'), who.username);
+    await user.type(screen.getByLabelText('Password'), 'a long password');
+    api.set({ 'POST /api/auth/sign-in': who, 'GET /api/me': who });
+    await user.click(button('Sign in'));
+  }
+  /** Changes the name and finds out on saving that the sign-in is over. */
+  async function lose(path = '/programs/program-1') {
+    const app = open(path, { [PUT]: SIGNED_OUT, 'POST /api/auth/sign-out': NO_CONTENT });
     await screen.findByLabelText('Program name');
-    await type(user, 'Program name', 'Spring');
+    await type(app.user, 'Program name', 'Spring');
+    app.api.set({ 'GET /api/me': SIGNED_OUT });
+    await save(app.user);
+    await screen.findByLabelText('Username');
+    return app;
+  }
+
+  it('gives it back to the same person, who can save it', async () => {
+    const { api, user, path } = await lose();
+    await signIn(api, user);
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Spring');
+    expect(path()).toBe('/programs/program-1');
+    expect(screen.getByText(NOTE)).toBeVisible();
+    const renamed = shared({ version: 5, name: 'Spring' });
+    api.set({ [PUT]: renamed, 'GET /api/programs': { programs: [renamed] } });
+    await save(user);
+    expect(await screen.findByText('Spring is saved.')).toBeVisible();
+    expect(lastPut(api)).toMatchObject({ version: 4, name: 'Spring' });
+
+    // Saved, so there is nothing to give back any more.
+    api.set({ 'GET /api/programs/program-1': shared({ version: 5, name: 'Spring' }) });
+    await user.click(screen.getByRole('button', { name: /^Spring/ }));
+    await user.click(screen.getByRole('link', { name: 'Edit program' }));
+    await screen.findByLabelText('Program name');
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it('gives nothing to someone else, nor to the first person after them', async () => {
+    const { api, client, user, router } = await lose();
+    await signIn(api, user, IVO);
+    await screen.findByRole('navigation');
+    await act(() => router.navigate('/programs/program-1'));
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Winter strength');
+    // Not by signing out, which would forget it in any case.
     api.set({ 'GET /api/me': SIGNED_OUT });
     void client.invalidateQueries({ queryKey: queryKeys.me });
-    await user.type(await screen.findByLabelText('Username'), 'mara');
-    await user.type(screen.getByLabelText('Password'), 'a long password');
-    api.set({ 'GET /api/me': person() });
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await signIn(api, user);
+    await screen.findByRole('navigation');
+    await act(() => router.navigate('/programs/program-1'));
     expect(await screen.findByLabelText('Program name')).toHaveValue('Winter strength');
-    expect(path()).toBe('/programs/program-1');
-    expect(unload()).toBe(false);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it('forgets it when the person signs out', async () => {
+    const { api, user, router } = await lose();
+    // Their password was reset meanwhile, and they leave it at that.
+    await signIn(api, user, person({ mustChangePassword: true }));
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await signIn(api, user);
+    await screen.findByRole('navigation');
+    await act(() => router.navigate('/programs/program-1'));
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Winter strength');
+  });
+
+  it('forgets it when the person leaves without saving', async () => {
+    const { api, user, router } = await lose();
+    await signIn(api, user);
+    await screen.findByText(NOTE);
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await user.click(await screen.findByRole('button', { name: 'Leave without saving' }));
+    await act(() => router.navigate('/programs/program-1'));
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Winter strength');
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it('gives back a new program with the id it was already sent with', async () => {
+    const { api, user } = open('/programs/new', { 'POST /api/programs': OFFLINE });
+    await user.type(await screen.findByLabelText('Program name'), 'Winter');
+    await pick(user, 'Pull-Up');
+    await done(user);
+    await save(user);
+    await screen.findByRole('alert');
+    const { id } = api.lastBody('POST /api/programs') as NewProgramInput;
+    api.set({ 'POST /api/programs': SIGNED_OUT, 'GET /api/me': SIGNED_OUT });
+    await save(user);
+    await signIn(api, user);
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Winter');
+    expect(await screen.findByRole('button', { name: /Pull-Up/ })).toBeVisible();
+    api.set({ 'POST /api/programs': (body: unknown) => asCreated(body as NewProgramInput) });
+    await save(user);
+    await waitFor(() => expect(api.lastBody('POST /api/programs')).toMatchObject({ id, name: 'Winter' }));
+  });
+
+  it('gives back an open sheet as it was', async () => {
+    const { api, client, user } = open('/programs/program-1');
+    await openBench(user, 'Push');
+    await type(user, 'Weight, kg', '70');
+    api.set({ 'GET /api/me': SIGNED_OUT });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    await signIn(api, user);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Shares its target with Pull.');
+    expect(field('Weight, kg')).toHaveValue('70');
+    await done(user);
+    expect(screen.getAllByText(/3 × 8–12, 70 kg/)).toHaveLength(2);
+    expect(screen.getByText(NOTE)).toBeVisible();
+  });
+
+  it('knows a change that got through while the sign-in ended', async () => {
+    const answer = lateAnswer();
+    const { api, client, user, path } = open('/programs/program-1', { [PUT]: answer.route });
+    await screen.findByLabelText('Program name');
+    await type(user, 'Program name', 'Spring');
+    await save(user);
+    api.set({ 'GET /api/me': SIGNED_OUT });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    await screen.findByLabelText('Username');
+    const own = shared({ version: 5, name: 'Spring' });
+    await answer.arrive(own);
+    api.set({
+      'GET /api/programs/program-1': own,
+      [PUT]: (body: unknown) =>
+        (body as ProgramUpdate).version === 5 ? { ...own, ...(body as ProgramUpdate), version: 6 } : failure(409, 'program_changed'),
+    });
+    await signIn(api, user);
+    await user.type(await screen.findByLabelText('Program name'), ' power');
+    await save(user);
+    await waitFor(() => expect(path()).toBe('/programs'));
+    expect(lastPut(api)).toMatchObject({ version: 5, name: 'Spring power' });
+  });
+
+  it('starts afresh when nothing was changed', async () => {
+    const { api, client, user } = open('/programs/program-1');
+    await screen.findByLabelText('Program name');
+    api.set({ 'GET /api/me': SIGNED_OUT });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    api.set({ 'GET /api/programs/program-1': shared({ version: 9, name: 'Winter power' }) });
+    await signIn(api, user);
+    expect(await screen.findByLabelText('Program name')).toHaveValue('Winter power');
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
 });

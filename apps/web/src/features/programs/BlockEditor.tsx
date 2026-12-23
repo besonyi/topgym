@@ -1,4 +1,4 @@
-import { TARGET_LIMITS, type ExerciseSummary } from '@topgym/shared';
+import { PROGRAM_LIMITS, TARGET_LIMITS, type ExerciseSummary, type TargetValues } from '@topgym/shared';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
@@ -10,9 +10,7 @@ import { gramsText, parseGrams } from '../../numbers';
 import {
   canGetHeavier,
   formOf,
-  MAX_STEP_G,
   readForm,
-  REST_LIMITS,
   takesWeight,
   type BlockErrors,
   type BlockForm,
@@ -23,14 +21,26 @@ import { ruleText } from './ruleText';
 import { SharingNote } from './SharingNote';
 import { weightTexts } from './weightTexts';
 
+/** What was changed in the fields and is not in the draft yet. */
+export interface BlockWork {
+  typed: BlockForm;
+  /** The last fields that made sense, for what is said about sharing while someone is typing. */
+  settled: DraftBlock;
+  /** The block on a shared target for which the typed weight and step hold instead of its own. */
+  typedFor?: string;
+}
+
 interface BlockEditorProps {
   draft: Draft;
   planned: DraftWorkout;
   /** One of the draft, or a new one that is not in it yet. */
   block: DraftBlock;
   exercise: ExerciseSummary;
-  /** Something was changed that closing would lose. */
-  onChanged: () => void;
+  /** The targets that the saved program has for this exercise. */
+  known: TargetValues[];
+  /** None as long as nothing was changed. */
+  work?: BlockWork;
+  onChange: (work: BlockWork) => void;
   onClose: () => void;
   onDone: (block: DraftBlock) => void;
   onRemove: () => void;
@@ -46,35 +56,30 @@ const MODES: Record<Mode, Pick<BlockForm, 'rule' | 'repsOnly'>> = {
 
 /** The target of one exercise in a planned workout, with its rule and rest. */
 export function BlockEditor(props: BlockEditorProps) {
-  const { draft, planned, block, exercise, onChanged, onClose, onDone, onRemove } = props;
+  const { draft, planned, block, exercise, known, work, onChange, onClose, onDone, onRemove } = props;
   const { t } = useTranslation();
-  const [typed, setTyped] = useState(() => formOf(block, exercise));
-  /** The last fields that made sense, for what is said about sharing while someone is typing. */
-  const [settled, setSettled] = useState(block);
-  /** The block on a shared target for which the typed weight and step hold instead of its own. */
-  const [typedFor, setTypedFor] = useState<string>();
-  const [changed, setChanged] = useState(false);
+  const { typed, settled, typedFor }: BlockWork = work ?? { typed: formOf(block, exercise), settled: block };
   const [errors, setErrors] = useState<BlockErrors>({});
   const [form, focusWrong] = useFocusWrong<HTMLFormElement>();
 
+  const read = (form: BlockForm) => readForm(form, block, exercise, known);
   const isNew = !planned.blocks.some(({ key }) => key === block.key);
   const withThis = withBlock(draft, planned.key, settled);
   const sharer = sharerOf(withThis, settled);
-  const shown = sharer && sharer.key !== typedFor ? withTargetOf(sharer, typed) : typed;
+  /** The fields as they are on screen: on a shared target its weight and step, unless others were typed for it. */
+  const shownWith = (other: DraftBlock | undefined, form: BlockForm, holdsFor?: string) =>
+    other && other.key !== holdsFor ? withTargetOf(other, form) : form;
+  const shown = shownWith(sharer, typed, typedFor);
   const isTwice = duplicates(withThis).has(block.key);
 
   /** The other block on the target that these fields ask for; until they make sense, that of now. */
   const sharerWith = (next: BlockForm) => {
-    const { block: asked } = readForm(next, block, exercise);
+    const { block: asked } = read(next);
     return asked ? sharerOf(withBlock(draft, planned.key, asked), asked) : sharer;
   };
   const change = (next: BlockForm, holdsFor = typedFor) => {
-    setTyped(next);
-    setTypedFor(holdsFor);
-    setSettled(readForm(next, block, exercise).block ?? settled);
     setErrors({});
-    setChanged(true);
-    onChanged();
+    onChange({ typed: next, settled: read(next).block ?? settled, typedFor: holdsFor });
   };
   const field = (name: keyof BlockErrors) => ({
     value: shown[name],
@@ -86,29 +91,44 @@ export function BlockEditor(props: BlockEditorProps) {
     ...field(name),
     onChange: (text: string) => change({ ...shown, [name]: text }, sharer?.key),
   });
-  const choose = (mode: Mode) => {
-    const next = { ...shown, ...MODES[mode] };
+  /** What choosing a way of getting harder makes of the fields. */
+  const chosen = (mode: Mode): { next: BlockForm; holdsFor?: string; joined?: DraftBlock } => {
+    const next = { ...typed, ...MODES[mode] };
     const joined = sharerWith(next);
-    // Its weight, but the step that was just chosen.
-    change(joined && joined.key !== sharer?.key ? { ...next, weight: gramsText(joined.values.weightG) } : next, joined?.key);
+    // It stays on its target, and changes that for all of them.
+    if (joined && joined.key === sharer?.key) {
+      return { next: { ...shown, ...MODES[mode] }, holdsFor: joined.key, joined };
+    }
+    // On another target its weight and step hold. Only whether there is a step at all was just chosen.
+    if (joined && (joined.stepG === 0) !== MODES[mode].repsOnly) {
+      return { next: { ...withTargetOf(joined, next), ...MODES[mode] }, holdsFor: joined.key, joined };
+    }
+    return { next, holdsFor: typedFor, joined };
+  };
+  const choose = (mode: Mode) => {
+    const { next, holdsFor } = chosen(mode);
+    change(next, holdsFor);
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    const read = readForm(shown, block, exercise);
-    if (read.block && !isTwice) return onDone(read.block);
-    setErrors(read.errors ?? {});
+    const { block: asked, errors: wrong = {} } = read(shown);
+    if (asked && !isTwice) return onDone(asked);
+    setErrors(wrong);
     focusWrong();
   };
 
   const heavier = canGetHeavier(exercise);
   const isHold = block.values.kind === 'hold';
-  const ruleWith = (mode?: Mode) => {
-    const ask = (from: BlockForm) => readForm({ ...from, ...(mode && MODES[mode]) }, block, exercise).block;
+  const lineFor = (form: BlockForm, mode?: Mode) => {
     // While the numbers make no sense, the last ones that did.
-    return ruleText(ask(shown) ?? ask(formOf(settled, exercise)) ?? settled, exercise);
+    const last = { ...formOf(settled, exercise), ...(mode && MODES[mode]) };
+    return ruleText(read(form).block ?? read(last).block ?? settled, exercise);
   };
-  const option = (value: Mode, label: string) => ({ value, label, text: ruleWith(value) });
+  const option = (value: Mode, label: string) => {
+    const { next, holdsFor, joined } = chosen(value);
+    return { value, label, text: lineFor(shownWith(joined, next, holdsFor), value) };
+  };
   let mode: Mode = shown.rule === 'weight_every_time' ? 'everyTime' : 'repsThenWeight';
   if (shown.repsOnly) mode = 'repsOnly';
   const single = !isHold && shown.rule === 'weight_every_time';
@@ -118,7 +138,7 @@ export function BlockEditor(props: BlockEditorProps) {
     <Sheet
       title={exercise.nameEn}
       onClose={onClose}
-      dismissible={!changed}
+      dismissible={!work}
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
@@ -139,7 +159,7 @@ export function BlockEditor(props: BlockEditorProps) {
         />
         <div className={styles.fields}>
           <NumberField {...TARGET_LIMITS.sets} step={1} label={t('block.sets')} {...field('sets')} />
-          <NumberField {...REST_LIMITS} step={15} label={t('block.rest')} {...field('rest')} />
+          <NumberField {...PROGRAM_LIMITS.restSeconds} step={15} label={t('block.rest')} {...field('rest')} />
           {isHold && <NumberField {...TARGET_LIMITS.seconds} step={5} label={t('block.seconds')} {...field('seconds')} />}
           {single && <NumberField {...repsLimits} label={t('block.reps')} {...field('low')} />}
           {!isHold && !single && <NumberField {...repsLimits} label={t('block.low')} {...field('low')} />}
@@ -157,8 +177,8 @@ export function BlockEditor(props: BlockEditorProps) {
           {heavier && !shown.repsOnly && (
             <NumberField
               decimal
-              min={0}
-              max={MAX_STEP_G / 1000}
+              min={0.5}
+              max={PROGRAM_LIMITS.stepG.max / 1000}
               step={0.5}
               label={exercise.weightIsAssistance ? t('block.stepDown') : t('block.step')}
               {...targetField('step')}
@@ -179,7 +199,7 @@ export function BlockEditor(props: BlockEditorProps) {
         ) : (
           <div>
             <p className={styles.legend}>{t('block.harder')}</p>
-            <p className={styles.quiet}>{ruleWith()}</p>
+            <p className={styles.quiet}>{lineFor(shown)}</p>
           </div>
         )}
         {!isNew && (

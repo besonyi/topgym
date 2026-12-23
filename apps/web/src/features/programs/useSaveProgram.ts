@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { NewProgramInput, ProgramInput, ProgramUpdate, ProgramView } from '@topgym/shared';
-import { useRef } from 'react';
-import { api, hasCode, NetworkError } from '../../api';
+import { api, ApiError, hasCode } from '../../api';
 import { sameContents } from './draft';
 import { storeProgram } from './storeProgram';
 
@@ -33,18 +32,23 @@ async function create(id: string, input: ProgramInput, unanswered: ProgramInput[
   return sameContents(program, input) ? program : update(id, input, 1, unanswered);
 }
 
-/** Saves a draft; safe to repeat after a lost answer, also when the draft was changed in between. */
-export function useSaveProgram({ id, version }: DraftOrigin) {
+/**
+ * Saves a draft; safe to repeat after a lost answer, also when the draft was changed in between.
+ * `unanswered` holds what was sent without an answer. It is changed in place, and has to be given
+ * again for as long as the draft lives.
+ */
+export function useSaveProgram({ id, version }: DraftOrigin, unanswered: ProgramInput[]) {
   const client = useQueryClient();
-  const unanswered = useRef<ProgramInput[]>([]);
   return useMutation({
-    mutationFn: (input: ProgramInput) =>
-      version === undefined
-        ? create(id, input, unanswered.current)
-        : update(id, input, version, unanswered.current),
+    mutationFn: (input: ProgramInput) => {
+      const earlier = [...unanswered];
+      // From now on it may get through, and the sign-in may end before its answer is there.
+      unanswered.push(input);
+      return version === undefined ? create(id, input, earlier) : update(id, input, version, earlier);
+    },
     onSuccess: (program) => storeProgram(client, program),
     onError: (error, input) => {
-      if (error instanceof NetworkError) unanswered.current.push(input);
+      if (error instanceof ApiError && error.status < 500) unanswered.splice(unanswered.indexOf(input), 1);
     },
   });
 }

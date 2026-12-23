@@ -1,4 +1,12 @@
-import type { NewProgramInput, ProgramUpdate, ProgramView, SkipInput, TargetState } from '@topgym/shared';
+import {
+  standingAfterEdit,
+  startOfNextWeek,
+  type NewProgramInput,
+  type ProgramUpdate,
+  type ProgramView,
+  type SkipInput,
+  type TargetState,
+} from '@topgym/shared';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { plannedBlocks, plannedWorkouts, programs, targets } from '../db/schema';
@@ -127,29 +135,6 @@ export async function deleteProgram(db: Db, personId: string, id: string): Promi
 }
 
 // Position
-
-type Standing = Pick<ProgramRow, 'status' | 'week' | 'nextPlannedWorkoutId'>;
-
-const finishedIn = (week: number): Standing => ({ status: 'finished', week, nextPlannedWorkoutId: null });
-
-function startOfNextWeek({ status, week }: Standing, weeks: number, first: string): Standing {
-  return week < weeks ? { status, week: week + 1, nextPlannedWorkoutId: first } : finishedIn(week);
-}
-
-/** Where a program stands after its weeks and the order of its planned workouts were changed. */
-function standingAfterEdit(program: ProgramRow, weeks: number, before: string[], after: string[]): Standing {
-  const { status, week, nextPlannedWorkoutId: next } = program;
-  if (week > weeks) return finishedIn(weeks);
-  if (next === null || after.includes(next)) return { status, week, nextPlannedWorkoutId: next };
-
-  // The next one was deleted. What follows those already done this week took its place; failing
-  // that, one that was still to come and has been moved forward.
-  const done = new Set(before.slice(0, before.indexOf(next)));
-  const toCome = new Set(before.slice(before.indexOf(next)));
-  const lastDone = Math.max(-1, ...after.map((id, index) => (done.has(id) ? index : -1)));
-  const inItsPlace = after[lastDone + 1] ?? after.find((id) => toCome.has(id));
-  return inItsPlace ? { status, week, nextPlannedWorkoutId: inItsPlace } : startOfNextWeek(program, weeks, after[0]);
-}
 
 /** The ids of a program's planned workouts, in order. */
 async function plannedWorkoutIds(tx: Tx, programId: string): Promise<string[]> {
