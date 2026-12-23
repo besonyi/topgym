@@ -71,7 +71,12 @@ export async function createPerson(
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-export type Caller = (method: Method, url: string, payload?: object) => Promise<LightMyRequestResponse>;
+export type Caller = (
+  method: Method,
+  url: string,
+  payload?: object,
+  headers?: Record<string, string>,
+) => Promise<LightMyRequestResponse>;
 
 /** POST /api/auth/sign-in as the web app would send it. */
 export function postSignIn(
@@ -91,12 +96,12 @@ export function postSignIn(
 
 /** Calls the API with the cookie of one sign-in. */
 export function caller(app: FastifyInstance, token: string): Caller {
-  return (method, url, payload) =>
+  return (method, url, payload, headers) =>
     app.inject({
       method,
       url,
       payload,
-      headers: { origin: testConfig.webOrigin },
+      headers: { origin: testConfig.webOrigin, ...headers },
       cookies: { [COOKIE]: token },
     });
 }

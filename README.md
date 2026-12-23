@@ -17,7 +17,15 @@ pnpm typecheck
 ```
 
 To run the API, copy `.env.example` to `.env` and run `pnpm --filter api dev`. It applies the
-migrations when it starts. `pnpm db:down` stops the database and keeps its data.
+migrations and loads the exercise list when it starts. `pnpm db:down` stops the database and keeps
+its data.
 
 After changing `apps/api/src/db/schema.ts`, run `pnpm --filter api db:generate` and commit the
 new files in `apps/api/drizzle/`.
+
+## Exercise data
+
+Exercise data by MoveKit (https://movekit.com), CC BY 4.0. `apps/api/data/movekit.json` is its
+dataset without the links to its media, written by `pnpm --filter api build-data`. How each
+exercise is measured is ours, kept by hand in `apps/api/data/overlay.json`. An exercise is never
+removed from these files once the app has used it, because past workouts refer to it.

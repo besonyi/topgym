@@ -5,6 +5,7 @@ import { registerAuthRoutes } from './auth/routes';
 import type { Clock } from './clock';
 import type { Config } from './config';
 import type { Db } from './db/client';
+import { registerExerciseRoutes } from './exercises/routes';
 import { registerCookieRefresh, registerOriginCheck } from './http/auth';
 import { registerErrorHandling } from './http/errors';
 
@@ -35,6 +36,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   const signInLimits = registerAuthRoutes(app);
   registerAdminRoutes(app, signInLimits);
+  registerExerciseRoutes(app);
 
   return app;
 }

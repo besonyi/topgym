@@ -3,10 +3,12 @@ import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createDb } from './db/client';
 import { migrateDatabase } from './db/migrate-run';
+import { seedExercises } from './exercises/seed';
 
 const config = loadConfig();
 await migrateDatabase(config.databaseUrl);
 const { db } = createDb(config.databaseUrl);
+await seedExercises(db);
 
 const app = buildApp({ db, clock: systemClock, config, logger: true });
 // 3001, because BonusGo's API uses 3000 on the development machine.
