@@ -28,6 +28,8 @@ export interface BlockWork {
   settled: DraftBlock;
   /** The block on a shared target for which the typed weight and step hold instead of its own. */
   typedFor?: string;
+  /** What was typed for the block itself, while the fields hold the weight and step of a target it joined. */
+  own?: Pick<BlockForm, 'weight' | 'step'> & Pick<BlockWork, 'typedFor'>;
 }
 
 interface BlockEditorProps {
@@ -58,7 +60,7 @@ const MODES: Record<Mode, Pick<BlockForm, 'rule' | 'repsOnly'>> = {
 export function BlockEditor(props: BlockEditorProps) {
   const { draft, planned, block, exercise, known, work, onChange, onClose, onDone, onRemove } = props;
   const { t } = useTranslation();
-  const { typed, settled, typedFor }: BlockWork = work ?? { typed: formOf(block, exercise), settled: block };
+  const { typed, settled, typedFor, own }: BlockWork = work ?? { typed: formOf(block, exercise), settled: block };
   const [errors, setErrors] = useState<BlockErrors>({});
   const [form, focusWrong] = useFocusWrong<HTMLFormElement>();
 
@@ -77,37 +79,50 @@ export function BlockEditor(props: BlockEditorProps) {
     const { block: asked } = read(next);
     return asked ? sharerOf(withBlock(draft, planned.key, asked), asked) : sharer;
   };
-  const change = (next: BlockForm, holdsFor = typedFor) => {
+  type Change = Pick<BlockWork, 'typed' | 'typedFor' | 'own'>;
+  const change = (next: Change) => {
     setErrors({});
-    onChange({ typed: next, settled: read(next).block ?? settled, typedFor: holdsFor });
+    onChange({ ...next, settled: read(next.typed).block ?? settled });
+  };
+  /** Its own weight and step, to come back to; none on the target it was on from the start. */
+  const setAside = (): BlockWork['own'] => {
+    const isJoined = sharer && sharer.key !== typedFor && sharer.key !== sharerOf(draft, block)?.key;
+    return isJoined ? { weight: typed.weight, step: typed.step, typedFor } : own;
   };
   const field = (name: keyof BlockErrors) => ({
     value: shown[name],
     error: errors[name],
-    onChange: (text: string) => change({ ...typed, [name]: text }),
+    onChange: (text: string) => change({ typed: { ...typed, [name]: text }, typedFor, own }),
   });
   /** A field of the target itself: typing in it changes the shared one. */
   const targetField = (name: 'weight' | 'step') => ({
     ...field(name),
-    onChange: (text: string) => change({ ...shown, [name]: text }, sharer?.key),
+    onChange: (text: string) =>
+      change({ typed: { ...shown, [name]: text }, typedFor: sharer?.key, own: sharer && setAside() }),
   });
   /** What choosing a way of getting harder makes of the fields. */
-  const chosen = (mode: Mode): { next: BlockForm; holdsFor?: string; joined?: DraftBlock } => {
-    const next = { ...typed, ...MODES[mode] };
+  const chosen = (mode: Mode): Change & { joined?: DraftBlock } => {
+    const { typedFor: ownFor, ...numbers } = own ?? { typedFor };
+    const next = { ...typed, ...numbers, ...MODES[mode] };
     const joined = sharerWith(next);
     // It stays on its target, and changes that for all of them.
     if (joined && joined.key === sharer?.key) {
-      return { next: { ...shown, ...MODES[mode] }, holdsFor: joined.key, joined };
+      return { typed: { ...shown, ...MODES[mode] }, typedFor: joined.key, own: setAside(), joined };
     }
     // On another target its weight and step hold. Only whether there is a step at all was just chosen.
     if (joined && (joined.stepG === 0) !== MODES[mode].repsOnly) {
-      return { next: { ...withTargetOf(joined, next), ...MODES[mode] }, holdsFor: joined.key, joined };
+      return {
+        typed: { ...withTargetOf(joined, next), ...MODES[mode] },
+        typedFor: joined.key,
+        own: { weight: next.weight, step: next.step, typedFor: ownFor },
+        joined,
+      };
     }
-    return { next, holdsFor: typedFor, joined };
+    return { typed: next, typedFor: ownFor, joined };
   };
   const choose = (mode: Mode) => {
-    const { next, holdsFor } = chosen(mode);
-    change(next, holdsFor);
+    const { joined: _joined, ...next } = chosen(mode);
+    change(next);
   };
 
   const submit = (event: FormEvent) => {
@@ -126,8 +141,8 @@ export function BlockEditor(props: BlockEditorProps) {
     return ruleText(read(form).block ?? read(last).block ?? settled, exercise);
   };
   const option = (value: Mode, label: string) => {
-    const { next, holdsFor, joined } = chosen(value);
-    return { value, label, text: lineFor(shownWith(joined, next, holdsFor), value) };
+    const next = chosen(value);
+    return { value, label, text: lineFor(shownWith(next.joined, next.typed, next.typedFor), value) };
   };
   let mode: Mode = shown.rule === 'weight_every_time' ? 'everyTime' : 'repsThenWeight';
   if (shown.repsOnly) mode = 'repsOnly';

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, use, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useNavigate } from 'react-router';
 import type { Person } from '@topgym/shared';
@@ -41,7 +41,9 @@ export function Gate() {
   const lastId = useRef<string>(undefined);
 
   // The render before this showed nothing, so no screen is left to load again what is forgotten here.
-  useLayoutEffect(() => {
+  // Not a layout effect: those run before a screen that asks about unsaved changes has let go of the
+  // router, and it would keep the next person on this address.
+  useEffect(() => {
     if (id === undefined || !outdated) return;
     const leaving = id === null && isSigningOut(client);
     forgetPerson(client);

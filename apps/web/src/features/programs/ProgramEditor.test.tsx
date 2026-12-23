@@ -429,6 +429,34 @@ describe('a rule that makes a block join another target', () => {
       ['reps_then_weight', 0, 10_000],
     ]);
   });
+
+  it('gives the block its own typed weight and step back after "Reps only" joined another target', async () => {
+    const pullUp = { exerciseId: 'pull-up' };
+    const { user } = start(
+      apart(
+        { ...pullUp, rule: 'weight_every_time', stepG: 1000, values: reps(3, 8, 8, 5000) },
+        { ...pullUp, stepG: 2500, values: reps(3, 8, 8, 10_000) },
+      ),
+    );
+    await user.click(within(await screen.findByRole('region', { name: 'Push' })).getByRole('button', { name: /Pull-Up/ }));
+    await type(user, 'Added weight, kg', '6');
+    await type(user, 'Goes up by, kg', '1.5');
+    const hasItsOwn = () => {
+      expect(field('Added weight, kg')).toHaveValue('6');
+      expect(field('Goes up by, kg')).toHaveValue('1.5');
+    };
+    await choose(user, 'Reps only');
+    expect(field('Added weight, kg')).toHaveValue('10');
+    await choose(user, 'Add weight every time');
+    hasItsOwn();
+
+    // Over the other rule on that target, and with a weight typed for it.
+    await choose(user, 'Add reps, then weight');
+    await choose(user, 'Reps only');
+    await type(user, 'Added weight, kg', '12');
+    await choose(user, 'Add weight every time');
+    hasItsOwn();
+  });
 });
 
 describe('changing a program', () => {

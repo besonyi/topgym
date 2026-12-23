@@ -91,6 +91,20 @@ describe('when someone else signs in', () => {
     expect(await screen.findByText('Summer strength')).toBeVisible();
   });
 
+  it('in a second tab, unsaved changes do not keep them on the first one\'s address', async () => {
+    const api = twoPeople({ 'GET /api/programs/program-1': program() });
+    const { client, user, path } = renderApp('/programs/program-1');
+    await user.type(await screen.findByLabelText('Program name'), ' 2');
+    api.set({
+      'GET /api/me': IVO,
+      'GET /api/programs': { programs: [ivosProgram] },
+      'GET /api/programs/program-1': failure(404, 'not_found'),
+    });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    expect(await screen.findByText('Summer strength')).toBeVisible();
+    expect(path()).toBe('/');
+  });
+
   it('in a second tab, what was asked before is ignored', async () => {
     const start = lateAnswer();
     const api = twoPeople({ 'POST /api/workouts': start.route });
