@@ -7,7 +7,7 @@ import { Field } from '../../components/Field';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { useForm } from '../../components/useForm';
-import { changePerson, forgetPerson } from '../../queryClient';
+import { changePerson } from '../../queryClient';
 import styles from './auth.module.css';
 import { Barbell } from './Barbell';
 
@@ -16,10 +16,7 @@ export function SignIn() {
   const client = useQueryClient();
   const signIn = useMutation({
     mutationFn: (input: SignInInput) => api<Person>('POST', '/api/auth/sign-in', input),
-    onSuccess: (person) => {
-      forgetPerson(client);
-      changePerson(client, person);
-    },
+    onSuccess: (person) => changePerson(client, person),
   });
   const { errors, form } = useForm(
     ['username', 'password'],

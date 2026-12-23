@@ -8,8 +8,10 @@ import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { forgetPerson } from '../../queryClient';
+import { useSignInNumber } from '../../signInScope';
 import { FirstPassword } from './FirstPassword';
 import { SignIn } from './SignIn';
+import { isSigningOut } from './useSignOut';
 
 const PersonContext = createContext<Person | null>(null);
 
@@ -30,20 +32,24 @@ export function Gate() {
   const client = useQueryClient();
   const navigate = useNavigate();
   const id = person === undefined ? undefined : (person?.id ?? null);
-  /** Whose screens are there: everything loaded belongs to this person. */
-  const [shownId, setShownId] = useState<string | null>();
+  const signIn = useSignInNumber();
+  /** Whose screens are there, and since which sign-in: everything loaded belongs to that one. */
+  const [shown, setShown] = useState<{ id: string | null; signIn: number }>();
+  const outdated = id !== shown?.id || signIn !== shown?.signIn;
   const lastId = useRef<string>(undefined);
 
   // The render before this showed nothing, so no screen is left to load again what is forgotten here.
   useLayoutEffect(() => {
-    if (id === undefined || id === shownId) return;
+    if (id === undefined || !outdated) return;
+    const leaving = id === null && isSigningOut(client);
     forgetPerson(client);
-    setShownId(id);
+    setShown({ id, signIn });
+    if (leaving) void navigate('/', { replace: true });
     if (id === null) return;
     // What someone else had open is not theirs.
     if (lastId.current && lastId.current !== id) void navigate('/', { replace: true });
     lastId.current = id;
-  }, [id, shownId, client, navigate]);
+  }, [id, signIn, outdated, client, navigate]);
 
   if (person === undefined) {
     return (
@@ -56,7 +62,7 @@ export function Gate() {
       </Page>
     );
   }
-  if (id !== shownId) return null;
+  if (outdated) return null;
   if (person === null) return <SignIn />;
   if (person.mustChangePassword) return <FirstPassword person={person} />;
   return (

@@ -36,6 +36,21 @@ export function reactToError(client: QueryClient, error: unknown): void {
   }
 }
 
+/**
+ * Someone else can sign in in another tab; then `/api/me` answers with them. That counts only once
+ * the answer is stored: one that was replaced by a later request changes nothing.
+ */
+function noticeOthers(client: QueryClient): void {
+  let lastId: string | undefined;
+  client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return;
+    if (event.query.queryKey[0] !== queryKeys.me[0]) return;
+    const id = (event.query.state.data as Person | null)?.id;
+    if (lastId && id && id !== lastId) changeSignIn();
+    lastId = id;
+  });
+}
+
 export function createQueryClient({ retryDelay = 1000 } = {}): QueryClient {
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError: (error) => reactToError(client, error) }),
@@ -53,6 +68,7 @@ export function createQueryClient({ retryDelay = 1000 } = {}): QueryClient {
       mutations: { networkMode: 'always', gcTime: 0 },
     },
   });
+  noticeOthers(client);
   // A callback that waits for one of these stops there, too, when the sign-in ends meanwhile.
   for (const name of ['query', 'fetchQuery', 'refetchQueries', 'invalidateQueries'] as const) {
     const original = client[name].bind(client) as (...args: unknown[]) => Promise<unknown>;

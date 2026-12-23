@@ -11,7 +11,7 @@ import type {
   WorkoutView,
 } from '@topgym/shared';
 import { queryOptions } from '@tanstack/react-query';
-import { changeSignIn, duringSignIn } from './signInScope';
+import { duringSignIn } from './signInScope';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -104,13 +104,7 @@ export const queries = {
   /** Null when nobody is signed in. */
   me: queryOptions({
     queryKey: queryKeys.me,
-    queryFn: async ({ client }): Promise<Person | null> => {
-      const person = await api<Person>('GET', '/api/me');
-      const before = client.getQueryData<Person | null>(queryKeys.me);
-      // Someone else signed in in another tab.
-      if (before && before.id !== person.id) changeSignIn();
-      return person;
-    },
+    queryFn: (): Promise<Person | null> => api<Person>('GET', '/api/me'),
   }),
   people: queryOptions({
     queryKey: queryKeys.people,

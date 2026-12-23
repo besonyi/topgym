@@ -103,6 +103,62 @@ describe('when someone else signs in', () => {
     expect(path()).toBe('/');
     expect(inCache(client)).not.toContain('workout-of-mara');
   });
+
+  it('in a second tab, they are noticed even when the app asks twice at once', async () => {
+    const asked = [lateAnswer(), lateAnswer()];
+    const api = twoPeople();
+    const { client } = renderApp();
+    await screen.findByText('Winter strength');
+    api.set({ 'GET /api/programs': { programs: [ivosProgram] } });
+    for (const { route } of asked) {
+      api.set({ 'GET /api/me': route });
+      void client.invalidateQueries({ queryKey: queryKeys.me });
+    }
+    for (const { arrive } of asked) await arrive(IVO);
+    expect(await screen.findByText('Summer strength')).toBeVisible();
+    expect(client.getQueryData(queryKeys.me)).toEqual(IVO);
+    expect(inCache(client)).not.toContain('Winter strength');
+  });
+});
+
+describe('the same person', () => {
+  it('gets their screens when the app finds out who it is before signing in is answered', async () => {
+    const signIn = lateAnswer();
+    const programs = lateAnswer();
+    const api = twoPeople({
+      'GET /api/me': SIGNED_OUT,
+      'GET /api/programs': programs.route,
+      'POST /api/auth/sign-in': signIn.route,
+    });
+    const { client, user } = renderApp();
+    await user.type(await screen.findByLabelText('Username'), 'mara');
+    await user.type(screen.getByLabelText('Password'), 'a long password');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    api.set({ 'GET /api/me': MARA });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    await screen.findByRole('navigation');
+    // Nothing else is still to come that would draw Home again.
+    await waitFor(() => expect(client.isFetching()).toBe(1));
+
+    await signIn.arrive(MARA);
+    await programs.arrive({ programs: [program()] });
+    expect(await screen.findByText('Winter strength')).toBeVisible();
+  });
+
+  it('starts at Home after signing out, even if another answer said so first', async () => {
+    const signOut = lateAnswer();
+    const api = twoPeople({ 'POST /api/auth/sign-out': signOut.route, 'POST /api/auth/sign-in': MARA });
+    const { client, user, path } = renderApp('/settings');
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    api.set({ 'GET /api/me': SIGNED_OUT });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    await user.type(await screen.findByLabelText('Username'), 'mara');
+    await signOut.arrive(NO_CONTENT);
+    await user.type(screen.getByLabelText('Password'), 'a long password');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Winter strength')).toBeVisible();
+    expect(path()).toBe('/');
+  });
 });
 
 describe('a sign-in that ended', () => {
