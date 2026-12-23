@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ProgramView, SetInput, WorkoutView } from '@topgym/shared';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Db } from '../src/db/client';
 import { plannedBlocks, plannedWorkouts, programs, targets, workoutBlocks, workouts, workoutSets } from '../src/db/schema';
 import { lockProgram, writeTargetState } from '../src/programs/service';
@@ -13,6 +13,7 @@ import {
   current,
   everything,
   log,
+  NOT_FOUND,
   ok,
   programRows,
   put,
@@ -21,9 +22,9 @@ import {
   start,
   startWith,
   swap,
+  waitingForLocks,
 } from './training';
 
-const NOT_FOUND = [404, { error: 'not_found' }];
 const FINISHED = [409, { error: 'workout_finished' }];
 const CHANGED = [409, { error: 'program_changed' }];
 const EXERCISE_CHANGED = [409, { error: 'exercise_changed' }];
@@ -1027,12 +1028,8 @@ describe('changes at the same moment as one to the program', () => {
     async function check(workoutId: string, status: number, change: () => ReturnType<Caller>) {
       const response = await db.transaction(async (tx) => {
         await lockProgram(tx, personId, view.id);
-        const [{ pid }] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
         const sent = change();
-        await vi.waitFor(async () => {
-          const waiting = await db.execute(sql`select 1 from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`);
-          expect(waiting).toHaveLength(1);
-        });
+        await waitingForLocks(db, 1);
         // Fails at once if the change already holds the workout, which could then deadlock.
         const rows = await tx.select().from(workouts).where(eq(workouts.id, workoutId)).for('update', { noWait: true });
         expect(rows).toHaveLength(1);

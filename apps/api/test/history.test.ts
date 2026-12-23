@@ -1,4 +1,4 @@
-import type { ExerciseHistory, SetInput, WorkoutList, WorkoutView } from '@topgym/shared';
+import type { ExerciseHistory, ListedWorkout, SetInput, WorkoutList, WorkoutView } from '@topgym/shared';
 import { answer, squat, VALIDATION } from './builders';
 import { signIn, type Caller } from './helpers';
 import { add, finish, logAll, NOT_FOUND, ok, setUp, start, startWith, times } from './training';
@@ -17,18 +17,23 @@ async function past({ clock }: Setup, call: Caller, ...done: Array<[string, Arra
 
 const list = async (call: Caller, before?: string) =>
   ok<WorkoutList>(await call('GET', `/api/workouts${before ? `?before=${before}` : ''}`)).workouts;
+/** A workout as the list has it. */
+const listed = ({ blocks, ...workout }: WorkoutView): ListedWorkout => ({
+  ...workout,
+  blocks: blocks.map(({ lastSets: _lastSets, ...block }) => block),
+});
 const history = async (call: Caller, exerciseId = 'barbell-squat') =>
   ok<ExerciseHistory>(await call('GET', `/api/exercises/${exerciseId}/history`)).entries;
 
 describe('the list of workouts', () => {
-  it('has the finished ones in full, newest first', async () => {
+  it('has the finished ones with their sets, newest first', async () => {
     const all = await setUp();
     const { ana } = all;
     expect(await list(ana)).toEqual([]);
     const first = await past(all, ana, ['barbell-squat', times(2)]);
     const second = await past(all, ana, ['push-up', [{ weightG: null }]], ['barbell-squat', times(1)]);
     await startWith(ana, squat());
-    expect(await list(ana)).toEqual([second, first]);
+    expect(await list(ana)).toEqual([second, first].map(listed));
     expect(second.blocks.map((block) => block.exerciseId)).toEqual(['push-up', 'barbell-squat']);
   });
 
@@ -58,8 +63,8 @@ describe('the list of workouts', () => {
     const hers = await past(all, all.ana, ['barbell-squat', times(1)]);
     expect(await list(bob)).toEqual([]);
     const his = await past(all, bob, ['barbell-squat', times(1)]);
-    expect(await list(bob)).toEqual([his]);
-    expect(await list(all.ana)).toEqual([hers]);
+    expect(await list(bob)).toEqual([listed(his)]);
+    expect(await list(all.ana)).toEqual([listed(hers)]);
     expect((await all.app.inject({ url: '/api/workouts' })).statusCode).toBe(401);
   });
 });
@@ -83,8 +88,11 @@ describe('one workout', () => {
     const second = await past(all, ana, ['barbell-squat', [{ reps: 2 }]]);
     const third = await past(all, ana, ['barbell-squat', [{ reps: 3 }]]);
     const lastReps = (workout: WorkoutView) => workout.blocks[0].lastSets.map((set) => set.reps);
-    expect((await list(ana)).map(lastReps)).toEqual([[2], [1], []]);
     expect([first, second, third].map(lastReps)).toEqual([[], [1], [2]]);
+    // Also once there are later ones.
+    for (const workout of [first, second, third]) {
+      expect(ok(await ana('GET', `/api/workouts/${workout.id}`))).toEqual(workout);
+    }
   });
 
   it('is 404 for another person and for an id that could not be one', async () => {

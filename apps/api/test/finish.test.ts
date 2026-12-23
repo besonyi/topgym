@@ -32,6 +32,7 @@ const squatHit = {
   dropped: false,
   before: squatAt(60_000),
   after: squatAt(62_500),
+  misses: 0,
 };
 const unchanged = (exerciseId: string, values: TargetValues) => ({
   exerciseId,
@@ -39,6 +40,7 @@ const unchanged = (exerciseId: string, values: TargetValues) => ({
   dropped: false,
   before: values,
   after: values,
+  misses: 0,
 });
 
 const standing = ({ status, week, nextPlannedWorkoutId, plannedWorkouts: days }: ProgramView) => [
@@ -75,6 +77,7 @@ describe('finishing a workout', () => {
           dropped: false,
           before: reps(3, 8, 12, 40_000),
           after: reps(3, 8, 12, 40_000),
+          misses: 0,
         },
       ],
     });
@@ -117,10 +120,10 @@ describe('finishing a workout', () => {
     const { program: view, workout } = await startWith(ana, planned);
     await logAll(ana, workout, 0, sets);
     const { changes } = await finish(ana, workout.id);
-    expect(changes).toEqual([
-      { exerciseId: planned.exerciseId, outcome, dropped: false, before: planned.values, after },
-    ]);
     const missCount = outcome === 'miss' ? 1 : 0;
+    expect(changes).toEqual([
+      { exerciseId: planned.exerciseId, outcome, dropped: false, before: planned.values, after, misses: missCount },
+    ]);
     expect(targetsOf(await readProgram(ana, view.id))).toEqual([[{ values: after, missCount }]]);
   });
 
@@ -131,9 +134,10 @@ describe('finishing a workout', () => {
     for (let week = 1; week <= 3; week++) {
       const workout = await start(ana, view.id);
       await logAll(ana, workout, 0, times(5, { reps: 4, weightG: 100_000 }));
-      const [{ outcome, dropped, after }] = (await finish(ana, workout.id)).changes;
+      const [{ outcome, dropped, after, misses }] = (await finish(ana, workout.id)).changes;
       const [[{ missCount }]] = targetsOf(await readProgram(ana, view.id));
-      seen.push([outcome, dropped, after, missCount]);
+      expect(missCount).toBe(misses);
+      seen.push([outcome, dropped, after, misses]);
     }
     expect(seen).toEqual([
       ['miss', false, squatAt(100_000), 1],
@@ -214,6 +218,7 @@ describe('finishing a workout', () => {
         dropped: false,
         before: reps(3, 8, 12, null),
         after: reps(3, 8, 12, 21_000),
+        misses: 0,
       },
     ]);
     expect(targetsOf(await readProgram(ana, view.id))[0][1].values).toEqual(reps(3, 8, 12, 21_000));

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { WorkoutView } from '@topgym/shared';
-import { targetChanges } from '../src/db/schema';
+import { programs, targetChanges } from '../src/db/schema';
+import { lockProgram } from '../src/programs/service';
 import { answer, bench, program, reps, squat, VALIDATION } from './builders';
 import { signIn, type Caller } from './helpers';
 import {
@@ -21,6 +22,7 @@ import {
   swap,
   targetsOf,
   times,
+  waitingForLocks,
 } from './training';
 
 const FIVE = times(5);
@@ -74,6 +76,7 @@ describe('correcting the latest result', () => {
       dropped: false,
       before: squatAt(60_000),
       after: squatAt(60_000),
+      misses: 1,
     });
     // The program itself does not move.
     const { week, nextPlannedWorkoutId } = await readProgram(ana, view.id);
@@ -137,6 +140,7 @@ describe('correcting the latest result', () => {
       dropped: false,
       before: squatAt(60_000),
       after: squatAt(60_000),
+      misses: 0,
     });
     ok(await put(ana, done.id, randomUUID(), aSet(done.blockId)));
     expect(await squatTarget()).toEqual(target(60_000, 1));
@@ -239,6 +243,164 @@ describe('correcting when the target is no longer what the workout made it', () 
     const corrected = ok<WorkoutView>(await remove(ana, done.id, done.setIds[1]));
     expect(corrected.blocks[0].sets).toHaveLength(3);
     expect(await changeOf(done.id)).toEqual(change);
+  });
+});
+
+describe('a correction that changes a target', () => {
+  type Squats = Awaited<ReturnType<typeof squats>>;
+  const read = async (call: Caller, id: string) => ok<WorkoutView>(await call('GET', `/api/workouts/${id}`));
+  /** Adds five sets of squats to a finished workout. */
+  const addFive = async ({ ana }: Squats, id: string, weightG: number) =>
+    logAll(ana, await read(ana, id), 0, times(5, { weightG }));
+  /** Turns the hit of a workout that raised 60 kg to 62.5 kg into a miss. */
+  const toMiss = ({ ana }: Squats, done: { id: string; blockId: string; setIds: string[] }) =>
+    put(ana, done.id, done.setIds[0], aSet(done.blockId, { reps: 4 }));
+
+  it('lets a later workout without a result get one from there', async () => {
+    const all = await squats();
+    const [first, second, third] = [await all.train([]), await all.train([]), await all.train([])];
+    await addFive(all, first.id, 60_000);
+    expect(await all.squatTarget()).toEqual(target(62_500));
+    const none = { outcome: 'none', before: squatAt(62_500), after: squatAt(62_500), misses: 0 };
+    expect(await all.changeOf(second.id)).toMatchObject(none);
+    expect(await all.changeOf(third.id)).toMatchObject(none);
+    expect((await read(all.ana, second.id)).blocks[0].target).toEqual(squatAt(62_500));
+
+    await addFive(all, second.id, 62_500);
+    expect(await all.squatTarget()).toEqual(target(65_000));
+    expect(await all.changeOf(second.id)).toMatchObject({ outcome: 'hit', before: squatAt(62_500), after: squatAt(65_000) });
+    expect(await all.changeOf(third.id)).toMatchObject({ outcome: 'none', before: squatAt(65_000) });
+    expect(await all.changeOf(first.id)).toMatchObject({ outcome: 'hit', before: squatAt(60_000), after: squatAt(62_500) });
+  });
+
+  it('passes on misses too', async () => {
+    const all = await squats();
+    const [first, second] = [await all.train(), await all.train([])];
+    ok(await toMiss(all, first));
+    expect(await all.squatTarget()).toEqual(target(60_000, 1));
+    expect(await all.changeOf(second.id)).toMatchObject({ outcome: 'none', before: squatAt(60_000), misses: 1 });
+
+    const setIds = await addFive(all, second.id, 62_500);
+    expect(await all.squatTarget()).toEqual(target(65_000));
+    expect(await all.changeOf(second.id)).toMatchObject({ outcome: 'hit', before: squatAt(60_000), after: squatAt(65_000) });
+    ok(await remove(all.ana, second.id, setIds[0]));
+    expect(await all.squatTarget()).toEqual(target(60_000, 2));
+  });
+
+  it('reaches the workout in progress, so that its result counts', async () => {
+    const all = await squats();
+    const { ana, view } = all;
+    const first = await all.train();
+    const workout = await start(ana, view.id);
+    await logAll(ana, workout, 0, times(5, { weightG: 62_500 }));
+    ok(await toMiss(all, first));
+    expect((await current(ana))!.blocks[0].target).toEqual(squatAt(60_000));
+
+    const { workout: finished, changes } = await finish(ana, workout.id);
+    expect(finished.blocks[0].target).toEqual(squatAt(60_000));
+    expect(changes[0]).toEqual({
+      exerciseId: 'barbell-squat',
+      outcome: 'hit',
+      dropped: false,
+      before: squatAt(60_000),
+      after: squatAt(65_000),
+      misses: 0,
+    });
+    expect(await all.squatTarget()).toEqual(target(65_000));
+  });
+
+  it('reaches a block in progress that is swapped for today, for when it is swapped back', async () => {
+    const all = await squats();
+    const { ana, view } = all;
+    const first = await all.train();
+    const workout = await start(ana, view.id);
+    ok(await swap(ana, workout, 0, 'push-up'));
+    ok(await toMiss(all, first));
+    ok(await swap(ana, workout, 0, 'barbell-squat'));
+    await logAll(ana, workout, 0, times(4));
+    expect((await finish(ana, workout.id)).changes[0]).toMatchObject({ outcome: 'miss', misses: 2 });
+    expect(await all.squatTarget()).toEqual(target(60_000, 2));
+  });
+
+  it('leaves later workouts alone whose target was edited by hand', async () => {
+    const all = await squats();
+    const first = await all.train();
+    await all.setWeight(80_000);
+    const second = await all.train([]);
+    ok(await toMiss(all, first));
+    expect(await all.squatTarget()).toEqual(target(80_000));
+    expect(await all.changeOf(second.id)).toMatchObject({ outcome: 'none', before: squatAt(80_000), misses: 0 });
+
+    // Edited back to what the first one made it, which can then be corrected; the second still differs.
+    await all.setWeight(62_500);
+    ok(await remove(all.ana, first.id, first.setIds[1]));
+    expect(await all.squatTarget()).toEqual(target(60_000, 1));
+    expect(await all.changeOf(second.id)).toMatchObject({ outcome: 'none', before: squatAt(80_000), misses: 0 });
+    await addFive(all, second.id, 80_000);
+    expect(await all.squatTarget()).toEqual(target(60_000, 1));
+  });
+
+  it('leaves the workout in progress alone if the target was edited by hand', async () => {
+    const all = await squats();
+    const { ana, view } = all;
+    const first = await all.train();
+    const workout = await start(ana, view.id);
+    await logAll(ana, workout, 0, times(5, { weightG: 62_500 }));
+    await all.setWeight(80_000);
+    ok(await toMiss(all, first));
+    expect((await current(ana))!.blocks[0].target).toEqual(squatAt(62_500));
+    expect((await finish(ana, workout.id)).changes[0]).toMatchObject({ outcome: 'none', after: squatAt(80_000) });
+    expect(await all.squatTarget()).toEqual(target(80_000));
+  });
+
+  it('leaves the workouts of another program alone', async () => {
+    const all = await squats();
+    const first = await all.train();
+    const other = await activate(all.ana, program([[squat(62_500)]]));
+    const workout = await start(all.ana, other.id);
+    ok(await toMiss(all, first));
+    expect(await current(all.ana)).toMatchObject({ id: workout.id, blocks: [{ target: squatAt(62_500) }] });
+  });
+
+  it('leaves earlier workouts alone, also when they had the same target', async () => {
+    const all = await squats();
+    const { ana, clock, view } = all;
+    const earlier = await all.train();
+    const workout = await start(ana, view.id);
+    const [setId] = await logAll(ana, workout, 1, times(3, { reps: 9, weightG: 40_000 }));
+    clock.advance(3600);
+    await finish(ana, workout.id);
+    const before = await finish(ana, earlier.id);
+    ok(await remove(ana, workout.id, setId));
+    expect(targetsOf(await readProgram(ana, view.id))[0][1].missCount).toBe(1);
+    expect(await finish(ana, earlier.id)).toEqual(before);
+    expect(before.changes[1]).toMatchObject({ outcome: 'none', misses: 0 });
+  });
+
+  it.each(['correction', 'start'])('and a start at the same moment leave no old target (%s first)', async (order) => {
+    const all = await squats();
+    const { db, ana, view } = all;
+    const first = await all.train();
+    const [{ personId }] = await db.select().from(programs);
+    const requests = [() => toMiss(all, first), () => ana('POST', '/api/workouts', { programId: view.id })];
+    if (order === 'start') requests.reverse();
+    // Both wait for the program, in this order.
+    const { sent } = await db.transaction(async (tx) => {
+      await lockProgram(tx, personId, view.id);
+      const waiting = [];
+      for (const send of requests) {
+        waiting.push(send());
+        await waitingForLocks(db, waiting.length);
+      }
+      return { sent: waiting };
+    });
+    for (const response of await Promise.all(sent)) ok(response);
+    expect(await all.squatTarget()).toEqual(target(60_000, 1));
+    const workout = (await current(ana))!;
+    expect(workout.blocks[0].target).toEqual(squatAt(60_000));
+    await logAll(ana, workout, 0, times(4));
+    await finish(ana, workout.id);
+    expect(await all.squatTarget()).toEqual(target(60_000, 2));
   });
 });
 

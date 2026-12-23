@@ -204,7 +204,10 @@ export const workoutBlocks = pgTable(
       .references(() => exercises.id),
     plannedBlockId: uuid('planned_block_id').references(() => plannedBlocks.id, { onDelete: 'set null' }),
     targetId: uuid('target_id').references(() => targets.id, { onDelete: 'set null' }),
-    /** The target as it was copied. Null exactly on a block that never came from a planned block. */
+    /**
+     * The target as it was copied, kept in step with corrections of earlier workouts. Null exactly
+     * on a block that never came from a planned block.
+     */
     targetSnapshot: jsonb('target_snapshot').$type<TargetState>(),
   },
   (table) => [

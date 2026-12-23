@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FinishSummary, PlannedBlockInput, ProgramInput, ProgramView, SetInput, WorkoutView } from '@topgym/shared';
+import { sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import type { Db } from '../src/db/client';
 import {
@@ -98,3 +99,12 @@ export const targetsOf = ({ plannedWorkouts: days }: ProgramView) =>
   days.map(({ blocks }) => blocks.map(({ values, missCount }) => ({ values, missCount })));
 
 export const NOT_FOUND = [404, { error: 'not_found' }];
+
+/** Until this many of the requests that were sent wait for a lock. */
+export const waitingForLocks = (db: Db, count: number) =>
+  vi.waitFor(async () => {
+    const waiting = await db.execute(
+      sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    expect(waiting).toHaveLength(count);
+  });

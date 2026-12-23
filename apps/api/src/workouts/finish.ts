@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { applyResult, type FinishSummary, type RuleResult, type TargetChange, type TargetState } from '@topgym/shared';
-import { and, eq, gt, inArray, ne, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { exercises, targetChanges, targets, workoutBlocks, workouts, workoutSets } from '../db/schema';
 import { AppError } from '../http/errors';
@@ -49,6 +49,7 @@ async function changesOf(tx: Tx, workoutId: string): Promise<TargetChange[]> {
     dropped,
     before: before.values,
     after: after.values,
+    misses: after.missCount,
   }));
 }
 
@@ -84,19 +85,16 @@ async function applyResults(tx: Tx, workoutId: string): Promise<void> {
       : { outcome: 'none', dropped: false, next: before };
     const { outcome, dropped, next } = result;
     await tx.insert(targetChanges).values({ workoutBlockId: block.id, targetId, outcome, dropped, before, after: next });
-    await writeIfChanged(tx, targetId, before, next);
+    // An unchanged one must not raise the version of the program, which would refuse an open editor.
+    if (!isDeepStrictEqual(before, next)) await writeTargetState(tx, targetId, next);
   }
-}
-
-/** An unchanged target must not raise the version of its program, which would refuse an open editor. */
-async function writeIfChanged(tx: Tx, targetId: string, from: TargetState, to: TargetState): Promise<void> {
-  if (!isDeepStrictEqual(from, to)) await writeTargetState(tx, targetId, to);
 }
 
 /**
  * Judges a block of a finished workout again after a change to its sets. The target follows only
  * if it is still what this workout made it and no later workout had a result for it; otherwise the
- * recorded change stays too. The caller must already hold the workout's lock.
+ * recorded change stays too. The caller must already hold the workout's lock, which includes that
+ * of its program: every other workout with this target needs it to start or to change.
  */
 export async function correctResult(tx: Tx, workout: WorkoutRow, blockId: string): Promise<void> {
   const [found] = await tx
@@ -120,22 +118,45 @@ export async function correctResult(tx: Tx, workout: WorkoutRow, blockId: string
     .update(targetChanges)
     .set({ outcome, dropped, before, after: next })
     .where(eq(targetChanges.workoutBlockId, blockId));
-  await writeIfChanged(tx, target.id, current, next);
+  if (isDeepStrictEqual(current, next)) return;
+  await writeTargetState(tx, target.id, next);
+  await passOn(tx, target.id, workout, current, next);
 }
 
-async function hasLaterResult(tx: Tx, targetId: string, { id, finishedAt }: WorkoutRow): Promise<boolean> {
+/**
+ * Gives a corrected target to what was copied from it after this workout, so that the correction
+ * is not taken for a change by hand: the workout in progress, and those finished later, none of
+ * which had a result for it. A copy that differs from what the target was stays as it is.
+ */
+async function passOn(tx: Tx, targetId: string, workout: WorkoutRow, from: TargetState, to: TargetState): Promise<void> {
+  const ownExercise = eq(workoutBlocks.exerciseId, workoutBlocks.originalExerciseId);
+  const copies = await tx
+    .select({ id: workoutBlocks.id })
+    .from(workoutBlocks)
+    .innerJoin(workouts, eq(workouts.id, workoutBlocks.workoutId))
+    .where(
+      and(
+        eq(workoutBlocks.targetId, targetId),
+        eq(workoutBlocks.targetSnapshot, from),
+        // In the one in progress, a block that is swapped for today can still be swapped back.
+        or(isNull(workouts.finishedAt), and(finishedAfter(workout), ownExercise)),
+      ),
+    );
+  const ids = copies.map(({ id }) => id);
+  await tx.update(workoutBlocks).set({ targetSnapshot: to }).where(inArray(workoutBlocks.id, ids));
+  await tx.update(targetChanges).set({ before: to, after: to }).where(inArray(targetChanges.workoutBlockId, ids));
+}
+
+const finishedAfter = ({ id, finishedAt }: WorkoutRow) =>
+  or(gt(workouts.finishedAt, finishedAt!), and(eq(workouts.finishedAt, finishedAt!), gt(workouts.id, id)));
+
+async function hasLaterResult(tx: Tx, targetId: string, workout: WorkoutRow): Promise<boolean> {
   const [later] = await tx
     .select({ id: workouts.id })
     .from(targetChanges)
     .innerJoin(workoutBlocks, eq(workoutBlocks.id, targetChanges.workoutBlockId))
     .innerJoin(workouts, eq(workouts.id, workoutBlocks.workoutId))
-    .where(
-      and(
-        eq(targetChanges.targetId, targetId),
-        ne(targetChanges.outcome, 'none'),
-        or(gt(workouts.finishedAt, finishedAt!), and(eq(workouts.finishedAt, finishedAt!), gt(workouts.id, id))),
-      ),
-    )
+    .where(and(eq(targetChanges.targetId, targetId), ne(targetChanges.outcome, 'none'), finishedAfter(workout)))
     .limit(1);
   return later !== undefined;
 }

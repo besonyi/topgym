@@ -253,26 +253,38 @@ export interface SetView {
   loggedAt: string;
 }
 
-export interface WorkoutBlockView {
+/** A block as the list of finished workouts has it. */
+export interface ListedBlock {
   id: string;
   exerciseId: string;
   restSeconds: number;
   /** Whether today's exercise is another than the block came with. */
   swapped: boolean;
-  /** As it was when the workout started; null on a swapped or added block. */
+  /**
+   * As it was when the workout started, or as a correction of an earlier workout made it since.
+   * Null on a swapped or added block.
+   */
   target: TargetValues | null;
-  /** The working sets of this exercise in the latest workout finished before this one that has any. */
-  lastSets: SetView[];
   sets: SetView[];
 }
 
-export interface WorkoutView {
+export interface WorkoutBlockView extends ListedBlock {
+  /** The working sets of this exercise in the latest workout finished before this one that has any. */
+  lastSets: SetView[];
+}
+
+/** A workout as the list of finished workouts has it. */
+export interface ListedWorkout {
   id: string;
   /** That of the planned workout; empty for a one-off workout. */
   name: string;
   programId: string | null;
   startedAt: string;
   finishedAt: string | null;
+  blocks: ListedBlock[];
+}
+
+export interface WorkoutView extends ListedWorkout {
   blocks: WorkoutBlockView[];
 }
 
@@ -284,6 +296,8 @@ export interface TargetChange {
   dropped: boolean;
   before: TargetValues;
   after: TargetValues;
+  /** The misses in a row after this change; 0 again after a drop. */
+  misses: number;
 }
 
 /** The answer of finishing a workout, the first time and every time after. */
@@ -302,7 +316,7 @@ export const WORKOUTS_PER_PAGE = 20;
 
 /** A page of finished workouts, newest first; one that is not full is the last. */
 export interface WorkoutList {
-  workouts: WorkoutView[];
+  workouts: ListedWorkout[];
 }
 
 /** The working sets of one exercise in one finished workout; there is always at least one. */
