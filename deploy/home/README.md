@@ -56,7 +56,7 @@ releases/<commit>/deploy/home/topgym use <commit>
 Makes it the current one.
 
 ```sh
-cp -n current/deploy/home/.env.example .env && chmod 600 .env
+test -e .env || cp current/deploy/home/.env.example .env; chmod 600 .env
 ```
 Starts your settings. Fill in every value; the file explains each. The address in `WEB_ORIGIN` is that
 of the server in the tailnet with port 8446, such as `https://machine.example.ts.net:8446`.
