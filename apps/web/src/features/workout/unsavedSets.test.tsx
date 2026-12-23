@@ -345,6 +345,70 @@ describe('signing out', () => {
     expect(stored()).toHaveLength(1);
   });
 
+  const signOut = async (app: Opened) => {
+    await toSettings(app);
+    await app.user.click(within(sheet()).getByRole('button', { name: 'Sign out' }));
+  };
+  const askWhoItIs = (app: Opened) => void app.client.invalidateQueries({ queryKey: ['me'] });
+
+  it('forgets it when only the answer was lost', async () => {
+    const app = open();
+    app.api.set({ [OUT]: () => (app.api.set({ 'GET /api/me': SIGNED_OUT }), OFFLINE) });
+    await leaveUnsaved(app);
+    await signOut(app);
+    await screen.findByLabelText('Username');
+    expect(stored()).toEqual([]);
+    await signIn(app, MARA);
+    await screen.findByRole('navigation');
+    expect(app.path()).toBe('/');
+    expect(puts(app)).toHaveLength(1);
+  });
+
+  it('forgets it, too, when the lost answer is noticed on another screen', async () => {
+    const app = open({ [OUT]: OFFLINE });
+    await leaveUnsaved(app);
+    app.api.set({ 'GET /api/me': OFFLINE });
+    await signOut(app);
+    await within(sheet()).findByRole('alert');
+    await app.user.click(within(sheet()).getByRole('button', { name: 'Stay signed in' }));
+    await goHome(app);
+    app.api.set({ 'GET /api/me': SIGNED_OUT });
+    askWhoItIs(app);
+    await screen.findByLabelText('Username');
+    expect(stored()).toEqual([]);
+  });
+
+  it('keeps it when the sign-in went on after all and ends later', async () => {
+    const app = open({ [OUT]: OFFLINE });
+    await leaveUnsaved(app);
+    const before = app.api.count('GET /api/me');
+    await signOut(app);
+    await within(sheet()).findByRole('alert');
+    await waitFor(() => expect(app.api.count('GET /api/me')).toBeGreaterThan(before));
+    await waitFor(() => expect(app.client.isFetching()).toBe(0));
+    app.api.set({ 'GET /api/me': SIGNED_OUT });
+    askWhoItIs(app);
+    await screen.findByLabelText('Username');
+    expect(stored()).toHaveLength(1);
+  });
+
+  it('keeps it when more was logged since', async () => {
+    const app = open({ [OUT]: OFFLINE });
+    await leaveUnsaved(app);
+    app.api.set({ 'GET /api/me': OFFLINE });
+    await signOut(app);
+    await within(sheet()).findByRole('alert');
+    await app.user.click(within(sheet()).getByRole('button', { name: 'Stay signed in' }));
+    await goHome(app);
+    await app.user.click(await screen.findByRole('link', { name: 'Continue workout' }));
+    await log(app);
+    await waitFor(() => expect(stored()).toHaveLength(2));
+    app.api.set({ 'GET /api/me': SIGNED_OUT });
+    askWhoItIs(app);
+    await screen.findByLabelText('Username');
+    expect(stored()).toHaveLength(2);
+  });
+
   it('asks as well where a new password has to be chosen first', async () => {
     const app = open({ [OUT]: NO_CONTENT });
     await leaveUnsaved(app);

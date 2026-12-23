@@ -4,6 +4,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import { api, hasCode, queryKeys } from '../../api';
 import { reactToError } from '../../queryClient';
 import { useUnsavedStore, type UnsavedWork } from '../../unsavedWork';
+import { staySignedIn } from '../auth/useSignOut';
 import { PendingSets, type LoggedSet, type PendingSet } from './pendingSets';
 import { storedSetsOf, storeFor } from './storedSets';
 import { storeWorkout } from './storeWorkout';
@@ -158,6 +159,7 @@ export function useUnsavedSets(): UnsavedOf[] {
 
 /** The sets of a workout that are not saved yet, and how to save them. */
 export function usePendingSets(workoutId: string) {
+  const client = useQueryClient();
   const sets = usePersonSets().of(workoutId);
   const { pending, states } = useSyncExternalStore(sets.subscribe, sets.read);
   useEffect(() => sets.retryAll(), [sets]);
@@ -168,7 +170,11 @@ export function usePendingSets(workoutId: string) {
     states,
     /** What is pending at this moment, for something that took a while. */
     now: () => sets.read().pending,
-    save: (set: LoggedSet) => sets.save(set),
+    save: (set: LoggedSet) => {
+      // Whoever goes on logging has not signed out.
+      staySignedIn(client);
+      sets.save(set);
+    },
     remove: (set: LoggedSet) => sets.remove(set),
     retry: (id: string) => sets.retry(id),
     retryAll: () => sets.retryAll(),

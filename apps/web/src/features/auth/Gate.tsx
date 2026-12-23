@@ -12,7 +12,7 @@ import { useSignInNumber } from '../../signInScope';
 import { useUnsavedStore } from '../../unsavedWork';
 import { FirstPassword } from './FirstPassword';
 import { SignIn } from './SignIn';
-import { isSigningOut } from './useSignOut';
+import { isSigningOut, staySignedIn } from './useSignOut';
 
 const PersonContext = createContext<Person | null>(null);
 
@@ -29,7 +29,7 @@ export function usePerson(): Person {
  */
 export function Gate() {
   const { t } = useTranslation();
-  const { data: person, error, isFetching, refetch } = useQuery(queries.me);
+  const { data: person, dataUpdatedAt, error, isFetching, refetch } = useQuery(queries.me);
   const client = useQueryClient();
   const navigate = useNavigate();
   const unsaved = useUnsavedStore();
@@ -58,6 +58,11 @@ export function Gate() {
     if (lastId.current && lastId.current !== id) void navigate('/', { replace: true });
     lastId.current = id;
   }, [id, signIn, outdated, client, navigate, unsaved]);
+
+  // Each answer that they are signed in, also when it is the same as before.
+  useEffect(() => {
+    if (id) staySignedIn(client);
+  }, [id, dataUpdatedAt, client]);
 
   if (person === undefined) {
     return (
