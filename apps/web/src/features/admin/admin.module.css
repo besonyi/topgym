@@ -1,0 +1,27 @@
+/* Read off this screen and typed into another: wide apart, and in a normal width. */
+.password {
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 1.5rem;
+  font-weight: var(--weight-strong);
+  letter-spacing: 0.06em;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.form,
+.action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.action {
+  gap: var(--space-2);
+}
+
+.action p {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}

@@ -16,12 +16,16 @@ pnpm test
 pnpm typecheck
 ```
 
-To run the API, copy `.env.example` to `.env` and run `pnpm --filter api dev`. It applies the
-migrations and loads the exercise list when it starts. `pnpm db:down` stops the database and keeps
+To run the app, copy `.env.example` to `.env` and run `pnpm dev`: the web app is at
+http://localhost:5174 and passes `/api` on to the API, which applies the migrations and loads the
+exercise list when it starts. `pnpm --filter api create-admin <username>` makes the first account. `pnpm db:down` stops the database and keeps
 its data.
 
 After changing `apps/api/src/db/schema.ts`, run `pnpm --filter api db:generate` and commit the
 new files in `apps/api/drizzle/`.
+
+The icon is `apps/web/public/icons/icon.svg`; after changing it, render the PNG files beside it again
+at 180, 192 and 512 pixels.
 
 ## Exercise data
 

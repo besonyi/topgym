@@ -1,0 +1,51 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: calc(var(--space-6) + var(--safe-top)) calc(var(--gutter) + var(--safe-right)) var(--space-8)
+    calc(var(--gutter) + var(--safe-left));
+}
+
+.title {
+  font-size: var(--size-title);
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  margin: calc(-1 * var(--space-4)) 0 calc(-1 * var(--space-4)) -0.4375rem;
+  padding-right: var(--space-4);
+  color: var(--text-quiet);
+  font-weight: var(--weight-strong);
+  text-decoration: none;
+}
+
+.back:active {
+  color: var(--text);
+}
+
+.floor {
+  position: sticky;
+  /* On top of the tab bar, or of the edge of the screen where there is none. */
+  bottom: var(--below-floor, 0px);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-4) max(var(--gutter) + var(--safe-right), 50% - 17rem + var(--gutter))
+    calc(var(--space-3) + var(--floor-safe-bottom, var(--safe-bottom)))
+    max(var(--gutter) + var(--safe-left), 50% - 17rem + var(--gutter));
+  background: var(--floor);
+}
+
+/* A form is filled in from the top; staying in place, it would cover all else above a keyboard. */
+.floor:has(input) {
+  position: static;
+}

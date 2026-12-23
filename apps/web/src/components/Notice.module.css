@@ -1,0 +1,14 @@
+.notice {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.message {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.message svg {
+  flex: none;
+  margin-top: 0.0625rem;
+}

@@ -1,0 +1,42 @@
+.loading {
+  display: flex;
+  gap: var(--space-1);
+  padding-block: var(--space-8);
+  animation: appear 0s 300ms both;
+}
+
+.loading i {
+  width: var(--space-8);
+  height: 6px;
+  background: var(--line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading i {
+    animation: pass 1.2s infinite;
+  }
+
+  .loading i:nth-of-type(2) {
+    animation-delay: 0.2s;
+  }
+
+  .loading i:nth-of-type(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
+@keyframes pass {
+  30% {
+    background: var(--edge);
+  }
+
+  60% {
+    background: var(--line);
+  }
+}

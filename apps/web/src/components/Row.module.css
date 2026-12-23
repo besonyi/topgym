@@ -1,0 +1,45 @@
+.rows {
+  border-top: 1px solid var(--line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 3.75rem;
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.row svg {
+  flex: none;
+  color: var(--text-quiet);
+}
+
+.row:active {
+  background: var(--floor);
+  /* The pressed colour reaches the edges of the screen. */
+  box-shadow: 0 0 0 100vmax var(--floor);
+  clip-path: inset(0 -100vmax);
+}
+
+.text {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-strong);
+}
+
+.detail {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}

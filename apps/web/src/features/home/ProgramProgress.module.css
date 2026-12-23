@@ -1,0 +1,36 @@
+.bar {
+  --between: 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--between);
+  height: 1.25rem;
+}
+
+.dense {
+  --between: 2px;
+}
+
+.bar i {
+  flex: 1 1 0;
+  height: 0.5rem;
+  background: var(--line);
+}
+
+.current {
+  display: flex;
+  flex-basis: 0;
+  gap: 2px;
+  height: 100%;
+}
+
+.current i {
+  height: 100%;
+}
+
+.bar .done {
+  background: var(--edge);
+}
+
+.bar .next {
+  background: var(--accent);
+}

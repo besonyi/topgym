@@ -1,0 +1,146 @@
+{
+  "app": {
+    "name": "TopGYM",
+    "loading": "Loading"
+  },
+  "common": {
+    "retry": "Try again",
+    "back": "Back",
+    "cancel": "Cancel",
+    "show": "Show",
+    "hide": "Hide",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "notReady": "This screen is not ready yet."
+  },
+  "tabs": {
+    "label": "Main menu",
+    "home": "Home",
+    "programs": "Programs",
+    "exercises": "Exercises",
+    "settings": "Settings"
+  },
+  "errors": {
+    "network": "No connection. Check your internet and try again.",
+    "validation": "Something you entered does not fit. Check it and try again.",
+    "unauthenticated": "You are signed out. Sign in again.",
+    "wrong_credentials": "The username or password is wrong.",
+    "password_change_required": "Choose your own password first.",
+    "forbidden": "The app could not confirm this request. Reload it and try again.",
+    "not_found": "This no longer exists.",
+    "username_taken": "This username is taken. Choose another.",
+    "cannot_disable_self": "You cannot turn off your own account.",
+    "duplicate_block": "The same exercise with the same target is already in this workout.",
+    "measure_mismatch": "This exercise is measured in another way, so it does not fit here.",
+    "program_changed": "This program has changed. Check it and try again.",
+    "program_finished": "This program is finished. Restart it to do it again.",
+    "program_not_active": "This program is not active.",
+    "workout_in_progress": "You already have a workout in progress.",
+    "workout_finished": "This workout is already finished.",
+    "empty_workout": "Log at least one set before you finish.",
+    "block_has_sets": "You already logged sets for this exercise. Add another exercise instead.",
+    "exercise_changed": "This exercise was swapped in the meantime. Check it and try again.",
+    "rate_limited_one": "Too many tries. Try again in {{count}} minute.",
+    "rate_limited_other": "Too many tries. Try again in {{count}} minutes.",
+    "internal": "Something went wrong. Try again.",
+    "crashed": "This screen stopped working. Open the app again.",
+    "reload": "Open again"
+  },
+  "units": {
+    "kg": "{{value}} kg",
+    "seconds": "{{value}} s"
+  },
+  "signIn": {
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign in",
+    "usernameMissing": "Enter your username.",
+    "passwordMissing": "Enter your password."
+  },
+  "password": {
+    "chooseTitle": "Choose your password",
+    "chooseText": "You signed in with a temporary password. Replace it with one only you know.",
+    "changeTitle": "Change password",
+    "changeText": "You stay signed in here and are signed out on your other devices.",
+    "temporary": "Temporary password",
+    "current": "Current password",
+    "next": "New password",
+    "nextHint": "At least 10 characters.",
+    "currentMissing": "Enter this password.",
+    "tooShort": "Use at least 10 characters.",
+    "tooLong": "Use at most 200 characters.",
+    "same": "Choose a password that differs from the current one.",
+    "wrong": "The current password is wrong.",
+    "submit": "Save password",
+    "changed": "Your password is changed."
+  },
+  "home": {
+    "week": "Week {{week}} of {{weeks}}",
+    "start": "Start {{name}}",
+    "oneOff": "One-off workout",
+    "continue": "Continue workout",
+    "startedAt": "Started at {{time}}",
+    "startedOn": "Started on {{date}}",
+    "sets_zero": "No sets logged yet",
+    "sets_one": "{{count}} set logged",
+    "sets_other": "{{count}} sets logged",
+    "nextTitle": "Next in your programs",
+    "noProgramTitle": "No program yet",
+    "noProgramText": "A program lists your workouts for some weeks. TopGYM shows the next one here and raises the weights as you get stronger.",
+    "noProgramHint": "Just want to train? A one-off workout needs no program.",
+    "createProgram": "Create a program",
+    "noActiveTitle": "No active program",
+    "noActiveText": "Activate one of your programs, and its next workout shows up here.",
+    "chooseProgram": "Choose a program"
+  },
+  "skip": {
+    "open": "Skip this workout",
+    "title": "Skip {{name}}?",
+    "text": "{{next}} comes next instead. Your targets stay as they are.",
+    "textSame": "The same workout comes next, in the following week. Your targets stay as they are.",
+    "textLast": "This is the last workout, so skipping it finishes the program.",
+    "confirm": "Skip workout"
+  },
+  "settings": {
+    "title": "Settings",
+    "signedInAs": "Signed in as {{username}}",
+    "credits": "Credits",
+    "exerciseData": "Exercise data by MoveKit (<site>https://movekit.com</site>), CC BY 4.0.",
+    "signOut": "Sign out"
+  },
+  "people": {
+    "title": "People",
+    "you": "You",
+    "pending": "Has not chosen a password yet",
+    "off": "Account is off",
+    "add": "Add a person",
+    "addText": "They sign in with this username and a temporary password that you give them.",
+    "username": "Username",
+    "usernameHint": "3 to 30 letters, digits, dots, dashes or underscores.",
+    "create": "Create account",
+    "reset": "Reset password",
+    "resetText": "Their password stops working, and they are signed out everywhere.",
+    "resetOwnText": "Your password stops working, and you are signed out everywhere, here too.",
+    "turnOff": "Turn off account",
+    "turnOffText": "They are signed out and cannot sign in. Their training stays saved.",
+    "turnOn": "Turn on account",
+    "turnOnText": "They can sign in again with their password.",
+    "temporaryTitle": "Temporary password for {{username}}",
+    "temporaryText": "It is shown only now. Give it to them; they choose their own password when they sign in.",
+    "temporaryOwnText": "It is shown only now. You need it to sign in again and choose a new password.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "saved": "I have saved it"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This page does not exist, or not any more.",
+    "home": "Go to Home"
+  },
+  "workout": {
+    "title": "Workout"
+  },
+  "history": {
+    "title": "Past workout"
+  }
+}

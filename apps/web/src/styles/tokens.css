@@ -1,0 +1,69 @@
+/*
+ * The look comes from the exercise loops: a matte grey figure on a dark floor, and light only on
+ * the muscles that work. So everything here is grey, and the accent marks the one thing to do next.
+ * tokens.test.ts holds every pair of text and background to WCAG AA.
+ */
+:root {
+  /* Colours. The first three are those of the loops and must stay the same as theirs. */
+  --bg: #08090a;
+  --floor: #1a1c1f;
+  --accent: #ff5a1f;
+  --accent-pressed: #e64d15;
+  /* Text on the accent is dark: white on it is hard to read. */
+  --on-accent: #08090a;
+  /* Controls that stand on the background or the floor. */
+  --raised: #2b2e33;
+  --raised-pressed: #363a40;
+  --text: #ecedee;
+  --text-quiet: #a9aeb4;
+  /* Outlines someone needs to see, such as around a field. */
+  --edge: #7a8189;
+  /* Dividers and marks that only repeat what text says. */
+  --line: #33373c;
+  --backdrop: rgb(0 0 0 / 0.65);
+
+  /* Type. One family in two widths: narrow and heavy for names and numbers, normal for reading. */
+  --font: 'Archivo Variable', system-ui, sans-serif;
+  --narrow: 68%;
+  --size-small: 0.9375rem;
+  --size-body: 1.0625rem;
+  --size-figure: 1.5rem;
+  --size-heading: 1.75rem;
+  --size-title: 2.5rem;
+  --size-hero: 3.5rem;
+  /* The numbers of the set in progress. */
+  --size-numeral: 6.5rem;
+  --weight-text: 420;
+  --weight-strong: 600;
+  --weight-heavy: 720;
+
+  /* Space, in steps of 4 px. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  /* From the edge of the screen to what is on it. */
+  --gutter: 1.25rem;
+
+  /* The least height of what is tapped: anywhere, on the workout screen, and the main action. */
+  --tap: 3rem;
+  --tap-workout: 3.5rem;
+  --tap-main: 4rem;
+  --tab-bar: 4rem;
+
+  /* What is touched is rounded; the floor and sheets are straight. */
+  --radius: 0.75rem;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --press: 120ms;
+  --rise: 260ms;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}

@@ -1,0 +1,84 @@
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.primary {
+  min-height: var(--tap-main);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.25rem;
+  font-weight: var(--weight-heavy);
+}
+
+.secondary {
+  background: var(--raised);
+}
+
+.quiet {
+  width: auto;
+  padding-inline: 0;
+  color: var(--text-quiet);
+}
+
+.primary:active {
+  background: var(--accent-pressed);
+}
+
+.secondary:active {
+  background: var(--raised-pressed);
+}
+
+.quiet:active {
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover {
+    background: var(--accent-pressed);
+  }
+
+  .secondary:hover {
+    background: var(--raised-pressed);
+  }
+
+  .quiet:hover {
+    color: var(--text);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      transform var(--press) var(--ease-out),
+      background-color var(--press) var(--ease-out);
+  }
+
+  .button:active {
+    transform: scale(0.98);
+  }
+
+  .button[aria-busy] {
+    animation: waiting 900ms 300ms ease-in-out infinite alternate;
+  }
+}
+
+@keyframes waiting {
+  to {
+    opacity: 0.55;
+  }
+}

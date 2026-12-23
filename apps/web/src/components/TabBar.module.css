@@ -1,0 +1,40 @@
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  /* The free space at the bottom is where the phone draws its own bar. */
+  height: calc(var(--tab-bar) + var(--safe-bottom));
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  background: var(--floor);
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  color: var(--text-quiet);
+  font-size: 0.8125rem;
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tab[aria-current],
+.tab:active {
+  color: var(--text);
+}
+
+.tab[aria-current] svg {
+  color: var(--accent);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
+}

@@ -1,0 +1,25 @@
+.account {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.credits {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: auto;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.credits h2 {
+  font-size: inherit;
+  font-stretch: normal;
+  font-weight: var(--weight-strong);
+}
+
+/* Tall enough to tap although the text is small. */
+.credits a {
+  display: inline-block;
+  padding-block: var(--space-4);
+  margin-block: calc(-1 * var(--space-4));
+}

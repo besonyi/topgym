@@ -1,0 +1,19 @@
+.lead {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.lead h2 {
+  margin-bottom: var(--space-2);
+  font-size: var(--size-hero);
+  line-height: 0.95;
+}
+
+.lead p {
+  color: var(--text-quiet);
+}
+
+.others {
+  margin-top: var(--space-4);
+  font-size: var(--size-heading);
+}

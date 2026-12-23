@@ -1,0 +1,64 @@
+import type { ErrorBody, ErrorCode } from '@topgym/shared';
+
+class Failure {
+  constructor(
+    readonly status: number,
+    readonly body: ErrorBody,
+  ) {}
+}
+
+/** An answer with an error, as the API gives it. */
+export const failure = (status: number, error: ErrorCode, more: Omit<ErrorBody, 'error'> = {}) =>
+  new Failure(status, { error, ...more });
+
+export const SIGNED_OUT = failure(401, 'unauthenticated');
+
+/** The request never reaches the API. */
+export const OFFLINE = Symbol('offline');
+
+/** No body, as after signing out. */
+export const NO_CONTENT = Symbol('no content');
+
+/** What to answer: a failure, one of the symbols, or the body of a 200; or a function giving one. */
+type Answer = unknown;
+type Routes = Record<string, Answer | ((body: unknown) => Answer)>;
+
+export interface FakeApi {
+  /** Every request so far, like `POST /api/auth/sign-in`, with its body. */
+  calls: { route: string; body: unknown }[];
+  /** How often a route was asked. */
+  count(route: string): number;
+  /** The body of the latest request to a route. */
+  lastBody(route: string): unknown;
+  /** Changes what routes answer from now on. */
+  set(routes: Routes): void;
+}
+
+/** Replaces `fetch`. Routes are written `GET /api/me`; one that is not given fails the request loudly. */
+export function fakeApi(initial: Routes): FakeApi {
+  const routes: Routes = { ...initial };
+  const calls: FakeApi['calls'] = [];
+
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+    const route = `${init.method ?? 'GET'} ${path}`;
+    const body: unknown = init.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ route, body });
+    if (!(route in routes)) {
+      console.error(`The test gives no answer for ${route}`);
+      return new Response('', { status: 500 });
+    }
+    const given = routes[route];
+    const answer: unknown = await (typeof given === 'function' ? given(body) : given);
+    if (answer === OFFLINE) throw new TypeError('Failed to fetch');
+    if (answer === NO_CONTENT) return new Response(null, { status: 204 });
+    if (answer instanceof Failure) return Response.json(answer.body, { status: answer.status });
+    return Response.json(answer);
+  });
+
+  return {
+    calls,
+    count: (route) => calls.filter((call) => call.route === route).length,
+    lastBody: (route) => calls.findLast((call) => call.route === route)?.body,
+    set: (more) => Object.assign(routes, more),
+  };
+}

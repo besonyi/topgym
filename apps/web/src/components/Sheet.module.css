@@ -1,0 +1,48 @@
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  max-height: calc(100dvh - var(--safe-top) - var(--space-8));
+  margin: auto auto 0;
+  padding: 0;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--floor);
+  color: var(--text);
+}
+
+.sheet::backdrop {
+  background: var(--backdrop);
+}
+
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-6) calc(var(--gutter) + var(--safe-right)) calc(var(--space-5) + var(--safe-bottom))
+    calc(var(--gutter) + var(--safe-left));
+}
+
+.content h2 {
+  font-size: var(--size-heading);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    transition: transform var(--rise) var(--ease-out);
+  }
+
+  .sheet::backdrop {
+    transition: opacity var(--rise) var(--ease-out);
+  }
+
+  @starting-style {
+    .sheet {
+      transform: translateY(100%);
+    }
+
+    .sheet::backdrop {
+      opacity: 0;
+    }
+  }
+}

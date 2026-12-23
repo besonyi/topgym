@@ -1,0 +1,95 @@
+.next {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.next + .next {
+  margin-top: var(--space-4);
+}
+
+.head {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.head h2 {
+  color: var(--text-quiet);
+  font-size: var(--size-heading);
+}
+
+.chosen .head h2 {
+  color: var(--text);
+  font-size: var(--size-hero);
+  line-height: 0.95;
+}
+
+.head button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  font-stretch: inherit;
+  line-height: inherit;
+}
+
+/* The whole head can be tapped, not only the name. */
+.head button::after {
+  position: absolute;
+  inset: calc(-1 * var(--space-2)) 0;
+  content: '';
+}
+
+.head svg {
+  flex: none;
+}
+
+.place {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-quiet);
+}
+
+.place span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.week {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.blocks {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  column-gap: var(--space-4);
+}
+
+.block {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  min-height: 2.75rem;
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--line);
+  font-size: var(--size-figure);
+  line-height: 1.2;
+}
+
+.exercise {
+  font-size: var(--size-body);
+  overflow-wrap: anywhere;
+}
+
+.weight {
+  text-align: right;
+}
+
+.skip {
+  justify-self: start;
+  margin-top: calc(-1 * var(--space-3));
+}
