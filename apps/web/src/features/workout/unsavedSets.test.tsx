@@ -278,6 +278,30 @@ describe('with another tab', () => {
   });
 });
 
+it('an older version is not sent over a correction whose answer was lost', async () => {
+  otherTab.write({ set: setOf({ reps: 9 }), deleted: false });
+  const sets = [{ ...setOf(), loggedAt: '2026-12-23T17:10:00.000Z' }];
+  const app = open({ [PUT]: OFFLINE }, `/history/${ID}`, {
+    finishedAt: '2026-12-23T18:00:00.000Z',
+    blocks: [bench({ sets })],
+  });
+  await app.user.click(await screen.findByRole('button', { name: 'Set 1: 60 kg × 8. Change' }));
+  await app.user.clear(screen.getByLabelText('Reps'));
+  await app.user.type(screen.getByLabelText('Reps'), '11');
+  app.api.set({
+    [PUT]: (body: unknown, route: string) => (app.server.routes[PUT](body, route), OFFLINE),
+  });
+  await app.user.click(button('Save set'));
+  await within(sheet()).findByRole('alert');
+  expect(screen.getByLabelText('Reps')).toHaveValue('11');
+  app.api.set({ [PUT]: app.server.routes[PUT] });
+  const sent = puts(app).length;
+  online();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+  expect(puts(app)).toHaveLength(sent);
+  expect(app.server.now.blocks[0].sets.map(({ reps }) => reps)).toEqual([11]);
+});
+
 it('sends what failed without a connection as soon as another set gets through', async () => {
   const app = open({ [PUT]: OFFLINE });
   await log(app);

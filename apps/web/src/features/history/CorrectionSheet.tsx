@@ -30,6 +30,9 @@ export function CorrectionSheet({ workoutId, block, exercise, title, set, isNew,
     mutationFn: (change: Change) =>
       // After what is still on its way for this workout from before it was finished.
       saving.run(() => {
+        // An older version of this set that could not be saved must not come after this one, not even
+        // when the answer to this one is lost.
+        saving.forget(({ id }) => id === set.id);
         if (change.type === 'delete') return api<WorkoutView>('DELETE', path);
         const { reps, seconds, weightG, warmUp } = change.values;
         const input: SetInput = {
@@ -44,8 +47,6 @@ export function CorrectionSheet({ workoutId, block, exercise, title, set, isNew,
         return api<WorkoutView>('PUT', path, input);
       }),
     onSuccess: (workout) => {
-      // An older version of this set that could not be saved must not come after this one.
-      saving.forget(({ id }) => id === set.id);
       // Loads again whatever a correction can change: histories, targets, summaries, last time's sets.
       storeWorkout(client, workout);
       onClose();
