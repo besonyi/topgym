@@ -9,8 +9,6 @@ import styles from './admin.module.css';
 interface Shown {
   username: string;
   password: string;
-  /** The admin's own: resetting it has already ended their sign-in. */
-  own: boolean;
 }
 
 const ShowContext = createContext<(shown: Shown) => void>(() => {});
@@ -20,7 +18,7 @@ export const useShowTemporaryPassword = () => use(ShowContext);
 
 /**
  * Above the gate, because the API gives a temporary password only once: when the sign-in ends
- * meanwhile, as it does after resetting the own password, it must stay on screen.
+ * meanwhile, it must stay on screen.
  */
 export function TemporaryPasswordProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -28,7 +26,6 @@ export function TemporaryPasswordProvider({ children }: { children: ReactNode })
   const close = () => {
     setShown(null);
     void client.invalidateQueries({ queryKey: queryKeys.people });
-    void client.invalidateQueries({ queryKey: queryKeys.me });
   };
   return (
     <ShowContext value={setShown}>
@@ -38,14 +35,14 @@ export function TemporaryPasswordProvider({ children }: { children: ReactNode })
   );
 }
 
-function TemporaryPasswordSheet({ username, password, own, onClose }: Shown & { onClose: () => void }) {
+function TemporaryPasswordSheet({ username, password, onClose }: Shown & { onClose: () => void }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   // Without permission to copy, the password can still be selected by hand.
   const copy = () => navigator.clipboard.writeText(password).then(() => setCopied(true), () => {});
   return (
     <Sheet title={t('people.temporaryTitle', { username })} dismissible={false} onClose={onClose}>
-      <p>{own ? t('people.temporaryOwnText') : t('people.temporaryText')}</p>
+      <p>{t('people.temporaryText')}</p>
       <p className={styles.password}>{password}</p>
       <Button onClick={() => void copy()}>{copied ? t('people.copied') : t('people.copy')}</Button>
       <Button variant="primary" onClick={onClose}>

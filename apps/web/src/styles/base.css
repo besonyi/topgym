@@ -30,6 +30,7 @@ html:has(dialog[open]) {
 body {
   margin: 0;
   font-size: var(--size-body);
+  overflow-wrap: anywhere;
   overscroll-behavior: none;
 }
 
@@ -61,7 +62,6 @@ h3 {
   /* The narrow width leaves too little between words. */
   word-spacing: 0.12em;
   text-wrap: balance;
-  overflow-wrap: anywhere;
 }
 
 /* 16 px at least, or iOS zooms in on what gets the focus. */
@@ -99,8 +99,14 @@ button {
   outline-offset: 3px;
 }
 
+/* The title gets the focus on a new screen, for screen readers; it is no control to be marked. */
+h1:focus {
+  outline: none;
+}
+
 /* Numbers that are compared or change in place: narrow, and all digits equally wide. */
 .figure {
+  white-space: nowrap;
   font-stretch: var(--narrow);
   font-variant-numeric: tabular-nums;
   word-spacing: 0.08em;

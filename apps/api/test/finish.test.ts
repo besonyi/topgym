@@ -327,7 +327,8 @@ describe('finishing when the program changed during the workout', () => {
     const view = await activate(ana, program([[squat()], [bench()], [squat()]]));
     const workout = await start(ana, view.id);
     await logAll(ana, workout, 0, FIVE);
-    ok(await ana('POST', `/api/programs/${view.id}/skip`, { plannedWorkoutId: view.nextPlannedWorkoutId }));
+    const skipped = { plannedWorkoutId: view.nextPlannedWorkoutId, week: 1 };
+    ok(await ana('POST', `/api/programs/${view.id}/skip`, skipped));
     expect((await finish(ana, workout.id)).changes).toEqual([squatHit]);
     const after = await readProgram(ana, view.id);
     expect(standing(after)).toEqual(['active', 1, 'B']);
@@ -339,7 +340,8 @@ describe('finishing when the program changed during the workout', () => {
     const view = await activate(ana, program([[squat()]], { weeks: 4 }));
     const workout = await start(ana, view.id);
     await logAll(ana, workout, 0, FIVE);
-    ok(await ana('POST', `/api/programs/${view.id}/skip`, { plannedWorkoutId: view.nextPlannedWorkoutId }));
+    const skipped = { plannedWorkoutId: view.nextPlannedWorkoutId, week: 1 };
+    ok(await ana('POST', `/api/programs/${view.id}/skip`, skipped));
     await finish(ana, workout.id);
     expect(standing(await readProgram(ana, view.id))).toEqual(['active', 2, 'A']);
   });

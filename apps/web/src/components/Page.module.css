@@ -1,3 +1,19 @@
+.main {
+  /* What lies over the bottom of the page: the floor, which Page measures, and the tab bar. */
+  --covered: calc(var(--floor-height, 0px) + var(--below-floor, 0px) + var(--space-4));
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+/*
+ * What gets the focus is scrolled clear of that. Not with scroll-padding on the page: then the
+ * controls of the floor itself would count as covered, too, and make the page jump.
+ */
+.main :is(a, button, input, select, textarea) {
+  scroll-margin-block: calc(var(--safe-top) + var(--space-4)) var(--covered);
+}
+
 .page {
   display: flex;
   flex: 1;
@@ -32,6 +48,7 @@
 }
 
 .floor {
+  --covered: 0px;
   position: sticky;
   /* On top of the tab bar, or of the edge of the screen where there is none. */
   bottom: var(--below-floor, 0px);
@@ -47,5 +64,6 @@
 
 /* A form is filled in from the top; staying in place, it would cover all else above a keyboard. */
 .floor:has(input) {
+  --covered: calc(var(--below-floor, 0px) + var(--space-4));
   position: static;
 }

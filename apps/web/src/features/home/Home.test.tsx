@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { failure, fakeApi, OFFLINE } from '../../test/fakeApi';
+import { failure, fakeApi, lateAnswer, OFFLINE } from '../../test/fakeApi';
 import { EXERCISES, person, plannedWorkout, program, workout } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 
@@ -62,15 +62,37 @@ describe('Home', () => {
   });
 
   it('continues the workout in progress instead of starting another', async () => {
-    home({ 'GET /api/workouts/current': workout() });
+    home({ 'GET /api/workouts/current': workout(), 'GET /api/programs': { programs: [program(), second] } });
     const { user, path } = renderApp();
     const button = await screen.findByRole('link', { name: 'Continue workout' });
     expect(screen.getByText(/^Started at /)).toBeVisible();
-    expect(screen.getByText('Week 3 of 8')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Next in your programs' })).toBeVisible();
+    expect(screen.getByText('Week 2 of 6')).toBeVisible();
+    // Its own program moves on only when it is finished.
+    expect(screen.queryByText('Week 3 of 8')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Start/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'One-off workout' })).not.toBeInTheDocument();
     await user.click(button);
     expect(path()).toBe('/workout');
+  });
+
+  it('says nothing about programs when the only one is being done', async () => {
+    home({ 'GET /api/workouts/current': workout() });
+    renderApp();
+    expect(await screen.findByRole('heading', { name: 'Push' })).toBeVisible();
+    expect(screen.queryByText('Next in your programs')).not.toBeInTheDocument();
+    expect(screen.queryByText('Winter strength')).not.toBeInTheDocument();
+  });
+
+  it('shows that the exercises are still loading', async () => {
+    const list = lateAnswer();
+    home({ 'GET /api/exercises': list.route });
+    renderApp();
+    await screen.findByRole('heading', { name: 'Push' });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    await list.arrive({ exercises: EXERCISES });
+    expect(await screen.findByText('Barbell Bench Press')).toBeVisible();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('opens the existing workout when one was started on another phone', async () => {
@@ -123,6 +145,7 @@ describe('Home', () => {
     renderApp();
     expect(await screen.findByRole('button', { name: 'Start Push' })).toBeVisible();
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });
 
@@ -156,6 +179,11 @@ describe('skipping', () => {
     const { user } = renderApp();
     const sheet = await openSheet(user);
     expect(sheet).toHaveTextContent('Pull');
+    // A press that began in the sheet, such as selecting its text, does not close it.
+    fireEvent.pointerDown(within(sheet).getByText(/Pull/));
+    fireEvent.click(sheet);
+    expect(sheet).toBeVisible();
+    fireEvent.pointerDown(sheet);
     fireEvent.click(sheet);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await openSheet(user);
@@ -172,7 +200,7 @@ describe('skipping', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Skip workout' }));
     expect(await screen.findByRole('heading', { name: 'Pull' })).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(api.lastBody('POST /api/programs/program-1/skip')).toEqual({ plannedWorkoutId: 'push' });
+    expect(api.lastBody('POST /api/programs/program-1/skip')).toEqual({ plannedWorkoutId: 'push', week: 3 });
   });
 
   it('says that the program finishes with its last workout', async () => {

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api } from '../../api';
-import { endSignIn } from '../../queryClient';
+import { changePerson } from '../../queryClient';
 
 /** Whoever signs in next starts at Home. */
 export function useSignOut() {
@@ -10,7 +10,7 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => api<void>('POST', '/api/auth/sign-out'),
     onSuccess: () => {
-      endSignIn(client);
+      changePerson(client, null);
       return navigate('/', { replace: true });
     },
   });

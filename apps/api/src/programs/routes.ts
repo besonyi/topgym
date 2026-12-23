@@ -60,8 +60,7 @@ export function registerProgramRoutes(app: FastifyInstance): void {
 
   app.post('/api/programs/:id/skip', async (request): Promise<ProgramView> => {
     const person = await requirePerson(request);
-    const { plannedWorkoutId } = skipSchema.parse(request.body);
-    return skipPlannedWorkout(db, person.id, idParam(request.params), plannedWorkoutId);
+    return skipPlannedWorkout(db, person.id, idParam(request.params), skipSchema.parse(request.body));
   });
 
   for (const [name, act] of Object.entries(ACTIONS)) {

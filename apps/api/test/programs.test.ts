@@ -28,11 +28,13 @@ const read = async (call: Caller, id: string) => viewOf(await call('GET', `/api/
 const save = async (call: Caller, view: ProgramView) => viewOf(await call('PUT', `/api/programs/${view.id}`, view));
 const act = async (call: Caller, id: string, action: 'activate' | 'deactivate' | 'restart') =>
   viewOf(await call('POST', `/api/programs/${id}/${action}`));
-const sendSkip = (call: Caller, id: string, plannedWorkoutId: string | null) =>
-  call('POST', `/api/programs/${id}/skip`, { plannedWorkoutId });
+const sendSkip = (call: Caller, id: string, plannedWorkoutId: string | null, week = 1) =>
+  call('POST', `/api/programs/${id}/skip`, { plannedWorkoutId, week });
 /** Skips whatever is next. */
-const skip = async (call: Caller, id: string) =>
-  viewOf(await sendSkip(call, id, (await read(call, id)).nextPlannedWorkoutId));
+const skip = async (call: Caller, id: string) => {
+  const { nextPlannedWorkoutId, week } = await read(call, id);
+  return viewOf(await sendSkip(call, id, nextPlannedWorkoutId, week));
+};
 
 /** Where a program stands, such as "week 1, B". */
 function position(view: ProgramView): string {
@@ -139,7 +141,7 @@ describe("another person's program", () => {
       ['DELETE', url],
       ['POST', `${url}/activate`],
       ['POST', `${url}/deactivate`],
-      ['POST', `${url}/skip`, { plannedWorkoutId: view.plannedWorkouts[0].id }],
+      ['POST', `${url}/skip`, { plannedWorkoutId: view.plannedWorkouts[0].id, week: 1 }],
       ['POST', `${url}/restart`],
     ] as const;
     for (const [method, path, payload] of calls) {
@@ -639,7 +641,20 @@ describe('the position in a program', () => {
     const refused = responses.find((response) => response.statusCode === 409)!;
     expect(refused.json()).toEqual({ error: 'program_changed' });
     expect(position(await read(ana, id))).toBe('week 1, B');
-    expect(answer(await ana('POST', `/api/programs/${id}/skip`, {}))).toEqual(VALIDATION);
+    for (const body of [{}, { plannedWorkoutId: a }, { week: 1 }, { plannedWorkoutId: a, week: 0 }]) {
+      expect(answer(await ana('POST', `/api/programs/${id}/skip`, body))).toEqual(VALIDATION);
+    }
+  });
+
+  it('skips one week when a program of one planned workout is skipped twice', async () => {
+    const { ana } = await setUp();
+    const { id } = await create(ana, program([[squat()]], { weeks: 4 }));
+    const { nextPlannedWorkoutId: a } = await act(ana, id, 'activate');
+
+    expect(position(viewOf(await sendSkip(ana, id, a, 1)))).toBe('week 2, A');
+    expect(answer(await sendSkip(ana, id, a, 1))).toEqual([409, { error: 'program_changed' }]);
+    expect(answer(await sendSkip(ana, id, a, 3))).toEqual([409, { error: 'program_changed' }]);
+    expect(position(await read(ana, id))).toBe('week 2, A');
   });
 
   it('goes back to week 1, A on a restart and keeps the current targets', async () => {

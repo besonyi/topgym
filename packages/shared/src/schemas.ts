@@ -156,8 +156,14 @@ export const programUpdateSchema = z.object({
 });
 export type ProgramUpdate = z.infer<typeof programUpdateSchema>;
 
-/** The planned workout to skip: the one the person sees as next, so that a double tap skips once. */
-export const skipSchema = z.object({ plannedWorkoutId: z.uuid().toLowerCase() });
+/**
+ * The planned workout to skip, and the week it is next in: what the person sees, so that a repeated
+ * request skips once. In a program of one planned workout only the week tells the two apart.
+ */
+export const skipSchema = z.object({
+  plannedWorkoutId: z.uuid().toLowerCase(),
+  week: z.int().min(1),
+});
 export type SkipInput = z.infer<typeof skipSchema>;
 
 export const PROGRAM_STATUSES = ['inactive', 'active', 'finished'] as const;

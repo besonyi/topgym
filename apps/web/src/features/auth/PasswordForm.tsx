@@ -65,7 +65,12 @@ export function PasswordForm({ person, currentLabel, onChanged }: PasswordFormPr
         hint={t('password.nextHint')}
         error={errors.next}
       />
-      {change.isError && <ErrorNotice error={change.error} texts={{ wrong_credentials: 'password.wrong' }} />}
+      {change.isError && (
+        <ErrorNotice
+          error={change.error}
+          texts={{ wrong_credentials: 'password.wrong', network: 'password.lost' }}
+        />
+      )}
       <Button type="submit" variant="primary" busy={change.isPending}>
         {t('password.submit')}
       </Button>

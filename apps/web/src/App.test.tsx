@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { fakeApi } from './test/fakeApi';
 import { EXERCISES, person } from './test/fixtures';
 import { renderApp } from './test/renderApp';
@@ -40,5 +40,23 @@ describe('the tabs', () => {
     renderApp('/nowhere');
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeVisible();
     expect(screen.getByRole('navigation')).toBeVisible();
+  });
+});
+
+describe('going to another screen', () => {
+  it('moves the focus to its title', async () => {
+    signedIn();
+    const { user } = renderApp('/settings');
+    await user.click(await screen.findByRole('link', { name: 'Change password' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Change password' })).toHaveFocus());
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Home' })).toHaveFocus());
+  });
+
+  it('has the main actions inside the main part of the page', async () => {
+    signedIn();
+    renderApp('/');
+    const button = await screen.findByRole('button', { name: 'One-off workout' });
+    expect(screen.getByRole('main')).toContainElement(button);
   });
 });

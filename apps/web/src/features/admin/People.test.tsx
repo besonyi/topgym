@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { queryKeys } from '../../api';
-import { failure, fakeApi, NO_CONTENT, SIGNED_OUT } from '../../test/fakeApi';
+import { failure, fakeApi, lateAnswer, NO_CONTENT, OFFLINE, SIGNED_OUT } from '../../test/fakeApi';
 import { person } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 
@@ -41,7 +41,7 @@ describe('People', () => {
     people({ 'GET /api/admin/people': { people: [IVO, MARA, { ...IVO, id: 'x', username: 'dan', disabled: true }] } });
     renderApp('/people');
     expect(await screen.findByRole('button', { name: /ivo/ })).toHaveTextContent('Has not chosen a password yet');
-    expect(screen.getByRole('button', { name: /mara/ })).toHaveTextContent('You');
+    expect(screen.getByRole('link', { name: /mara/ })).toHaveTextContent('You');
     expect(screen.getByRole('button', { name: /dan/ })).toHaveTextContent('Account is off');
   });
 
@@ -57,6 +57,7 @@ describe('People', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     // Neither Escape nor a tap beside it loses the password.
     fireEvent(sheet, new Event('cancel', { cancelable: true }));
+    fireEvent.pointerDown(sheet);
     fireEvent.click(sheet);
     expect(within(sheet).getByText(TEMPORARY)).toBeVisible();
     expect(api.lastBody('POST /api/admin/people')).toEqual({ username: 'elena' });
@@ -96,40 +97,54 @@ describe('People', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This username is taken.');
   });
 
-  it("shows the admin's own new password before returning to signing in", async () => {
+  it('says that the account may exist when the answer is lost', async () => {
     const api = people({
-      'POST /api/admin/people/p-mara/reset-password': () => {
-        api.set({ 'GET /api/me': SIGNED_OUT, 'GET /api/admin/people': SIGNED_OUT });
-        return { temporaryPassword: TEMPORARY };
-      },
-    });
-    const { user, client } = renderApp('/people');
-    await user.click(await screen.findByRole('button', { name: /mara/ }));
-    await user.click(screen.getByRole('button', { name: 'Reset password' }));
-    expect(await screen.findByText(TEMPORARY)).toBeVisible();
-
-    // Coming back to the app asks the API again, which ends the sign-in on this phone.
-    await client.invalidateQueries({ queryKey: queryKeys.me });
-    await waitFor(() => expect(client.getQueryData(queryKeys.me)).toBeNull());
-    expect(screen.getByText(TEMPORARY)).toBeVisible();
-
-    await user.click(screen.getByRole('button', { name: 'I have saved it' }));
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
-    expect(screen.queryByText(TEMPORARY)).not.toBeInTheDocument();
-  });
-
-  it('returns to signing in as soon as the own new password is saved', async () => {
-    const api = people({
-      'POST /api/admin/people/p-mara/reset-password': () => {
-        api.set({ 'GET /api/me': SIGNED_OUT, 'GET /api/admin/people': SIGNED_OUT });
-        return { temporaryPassword: TEMPORARY };
+      'POST /api/admin/people': () => {
+        api.set({ 'GET /api/admin/people': { people: [{ ...IVO, id: 'p-elena', username: 'elena' }, IVO, MARA] } });
+        return OFFLINE;
       },
     });
     const { user } = renderApp('/people');
-    await user.click(await screen.findByRole('button', { name: /mara/ }));
+    await user.click(await screen.findByRole('button', { name: 'Add a person' }));
+    await user.type(screen.getByLabelText('Username'), 'elena');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('may already exist');
+    expect(alert).toHaveTextContent('reset its password');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: /elena/ })).toBeVisible();
+  });
+
+  it('shows a temporary password even if the sign-in ended while it was on its way', async () => {
+    const reset = lateAnswer();
+    const api = people({ 'POST /api/admin/people/p-ivo/reset-password': reset.route });
+    const { user, client } = renderApp('/people');
+    await user.click(await screen.findByRole('button', { name: /ivo/ }));
     await user.click(screen.getByRole('button', { name: 'Reset password' }));
-    await user.click(await screen.findByRole('button', { name: 'I have saved it' }));
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+    api.set({ 'GET /api/me': SIGNED_OUT });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
+    await screen.findByRole('button', { name: 'Sign in' });
+
+    await reset.arrive({ temporaryPassword: TEMPORARY });
+    const sheet = screen.getByRole('dialog', { name: 'Temporary password for ivo' });
+    expect(within(sheet).getByText(TEMPORARY)).toBeVisible();
+    await user.click(within(sheet).getByRole('button', { name: 'I have saved it' }));
+    expect(screen.queryByText(TEMPORARY)).not.toBeInTheDocument();
+  });
+
+  it('shows only the latest of two problems', async () => {
+    people({
+      'POST /api/admin/people/p-ivo/reset-password': OFFLINE,
+      'PATCH /api/admin/people/p-ivo': failure(500, 'internal'),
+    });
+    const { user } = renderApp('/people');
+    await user.click(await screen.findByRole('button', { name: /ivo/ }));
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No connection');
+    await user.click(screen.getByRole('button', { name: 'Turn off account' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong'));
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No connection'));
   });
 
   it('turns an account off and on again', async () => {
@@ -150,11 +165,12 @@ describe('People', () => {
     expect(api.lastBody('PATCH /api/admin/people/p-ivo')).toEqual({ disabled: false });
   });
 
-  it('does not offer the admin to turn off their own account', async () => {
+  it('leads from the own account to changing the password', async () => {
     people();
-    const { user } = renderApp('/people');
-    await user.click(await screen.findByRole('button', { name: /mara/ }));
-    expect(screen.getByRole('dialog', { name: 'mara' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Turn off account' })).not.toBeInTheDocument();
+    const { user, path } = renderApp('/people');
+    const me = await screen.findByRole('link', { name: /mara/ });
+    expect(me).toHaveTextContent('Change password');
+    await user.click(me);
+    expect(path()).toBe('/settings/password');
   });
 });

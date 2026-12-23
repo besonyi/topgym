@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { Button } from '../../components/Button';
 import { ErrorNotice, Notice } from '../../components/Notice';
 import { Page } from '../../components/Page';
@@ -12,8 +13,17 @@ export function Settings() {
   const { t } = useTranslation();
   const { username, isAdmin } = usePerson();
   const location = useLocation();
+  const navigate = useNavigate();
   const signOut = useSignOut();
-  const { passwordChanged } = (location.state ?? {}) as { passwordChanged?: boolean };
+  const [passwordChanged] = useState(() => {
+    const state = location.state as { passwordChanged?: boolean } | null;
+    return state?.passwordChanged === true;
+  });
+
+  // The browser keeps the state of an address; left there, a reload would say it again.
+  useEffect(() => {
+    if (location.state) void navigate('.', { replace: true, state: null });
+  }, [location.state, navigate]);
 
   return (
     <Page title={t('settings.title')}>

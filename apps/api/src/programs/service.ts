@@ -1,4 +1,4 @@
-import type { ProgramInput, ProgramUpdate, ProgramView, TargetState } from '@topgym/shared';
+import type { ProgramInput, ProgramUpdate, ProgramView, SkipInput, TargetState } from '@topgym/shared';
 import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db, Tx } from '../db/client';
 import { plannedBlocks, plannedWorkouts, programs, targets } from '../db/schema';
@@ -196,11 +196,11 @@ export function skipPlannedWorkout(
   db: Db,
   personId: string,
   id: string,
-  plannedWorkoutId: string,
+  shown: SkipInput,
 ): Promise<ProgramView> {
-  return change(db, personId, id, async (tx, { status, nextPlannedWorkoutId: next }) => {
+  return change(db, personId, id, async (tx, { status, week, nextPlannedWorkoutId: next }) => {
     if (status !== 'active') throw new AppError(409, 'program_not_active');
-    if (plannedWorkoutId !== next) throw new AppError(409, 'program_changed');
+    if (shown.plannedWorkoutId !== next || shown.week !== week) throw new AppError(409, 'program_changed');
     await advanceProgram(tx, id);
   });
 }

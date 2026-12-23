@@ -54,7 +54,6 @@
 
 .place span:first-child {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .week {
@@ -80,9 +79,17 @@
   line-height: 1.2;
 }
 
+/* A bar where the name will be. */
+.loading::before {
+  align-self: center;
+  width: 9rem;
+  height: 0.5rem;
+  background: var(--raised);
+  content: '';
+}
+
 .exercise {
   font-size: var(--size-body);
-  overflow-wrap: anywhere;
 }
 
 .weight {

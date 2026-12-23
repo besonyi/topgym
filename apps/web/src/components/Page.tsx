@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { BackIcon } from './icons';
 import styles from './Page.module.css';
 
@@ -21,19 +21,50 @@ export function Page({ title, hideTitle, back, floor, children }: PageProps) {
   useEffect(() => {
     document.title = `${title} | ${t('app.name')}`;
   }, [title, t]);
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { pathname } = useLocation();
+  // A new screen: screen readers start at its title, and Tab goes on from there.
+  useEffect(() => heading.current?.focus({ preventScroll: true }), [pathname]);
+
   return (
-    <>
-      <main className={styles.page}>
+    <main className={styles.main}>
+      <div className={styles.page}>
         {back && (
           <Link to={back} className={styles.back}>
             <BackIcon />
             {t('common.back')}
           </Link>
         )}
-        <h1 className={hideTitle ? 'visually-hidden' : styles.title}>{title}</h1>
+        <h1 ref={heading} tabIndex={-1} className={hideTitle ? 'visually-hidden' : styles.title}>
+          {title}
+        </h1>
         {children}
-      </main>
-      {floor && <div className={styles.floor}>{floor}</div>}
-    </>
+      </div>
+      {floor && <Floor>{floor}</Floor>}
+    </main>
+  );
+}
+
+function Floor({ children }: { children: ReactNode }) {
+  const floor = useRef<HTMLDivElement>(null);
+  // What gets the focus is scrolled clear of the floor, which is as high as its buttons are.
+  useLayoutEffect(() => {
+    const element = floor.current!;
+    const root = document.documentElement.style;
+    const observer = new ResizeObserver(() => {
+      const covers = getComputedStyle(element).position === 'sticky';
+      root.setProperty('--floor-height', covers ? `${element.offsetHeight}px` : '0px');
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.removeProperty('--floor-height');
+    };
+  }, []);
+  return (
+    <div ref={floor} className={styles.floor}>
+      {children}
+    </div>
   );
 }

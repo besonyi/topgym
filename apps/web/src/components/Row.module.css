@@ -32,7 +32,6 @@
 .text {
   display: grid;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .title {

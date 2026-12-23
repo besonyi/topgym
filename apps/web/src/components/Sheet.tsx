@@ -13,6 +13,8 @@ interface SheetProps {
 export function Sheet({ title, onClose, dismissible = true, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  /** Whether the press that is ending began beside the content. */
+  const pressedBeside = useRef(false);
 
   useLayoutEffect(() => {
     const element = dialog.current!;
@@ -39,9 +41,13 @@ export function Sheet({ title, onClose, dismissible = true, children }: SheetPro
         if (dismissible) onClose();
         else element.showModal();
       }}
+      onPointerDown={(event) => {
+        pressedBeside.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        // The content fills the sheet, so a tap on the dialog itself was beside it.
-        if (dismissible && event.target === event.currentTarget) onClose();
+        // The content fills the sheet, so what lands on the dialog itself was beside it. A press
+        // that began inside, such as selecting text, ends as a click here, too.
+        if (dismissible && pressedBeside.current && event.target === event.currentTarget) onClose();
       }}
     >
       <div className={styles.content}>

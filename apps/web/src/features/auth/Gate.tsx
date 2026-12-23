@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useEffect, useRef } from 'react';
+import { createContext, use, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Outlet, useNavigate } from 'react-router';
 import type { Person } from '@topgym/shared';
@@ -27,21 +27,23 @@ export function usePerson(): Person {
 export function Gate() {
   const { t } = useTranslation();
   const { data: person, error, isFetching, refetch } = useQuery(queries.me);
-  const id = person?.id;
-  const lastId = useRef<string>(undefined);
-  const navigate = useNavigate();
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const id = person === undefined ? undefined : (person?.id ?? null);
+  /** Whose screens are there: everything loaded belongs to this person. */
+  const [shownId, setShownId] = useState<string | null>();
+  const lastId = useRef<string>(undefined);
 
-  useEffect(() => {
-    if (!id) return;
+  // The render before this showed nothing, so no screen is left to load again what is forgotten here.
+  useLayoutEffect(() => {
+    if (id === undefined || id === shownId) return;
+    forgetPerson(client);
+    setShownId(id);
+    if (id === null) return;
     // What someone else had open is not theirs.
     if (lastId.current && lastId.current !== id) void navigate('/', { replace: true });
     lastId.current = id;
-  }, [id, navigate]);
-
-  useEffect(() => {
-    if (person === null) forgetPerson(client);
-  }, [person, client]);
+  }, [id, shownId, client, navigate]);
 
   if (person === undefined) {
     return (
@@ -54,6 +56,7 @@ export function Gate() {
       </Page>
     );
   }
+  if (id !== shownId) return null;
   if (person === null) return <SignIn />;
   if (person.mustChangePassword) return <FirstPassword person={person} />;
   return (

@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Person, SignInInput } from '@topgym/shared';
 import { useTranslation } from 'react-i18next';
-import { api, queryKeys } from '../../api';
+import { api } from '../../api';
 import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { useForm } from '../../components/useForm';
+import { changePerson, forgetPerson } from '../../queryClient';
 import styles from './auth.module.css';
 import { Barbell } from './Barbell';
 
@@ -15,10 +16,9 @@ export function SignIn() {
   const client = useQueryClient();
   const signIn = useMutation({
     mutationFn: (input: SignInInput) => api<Person>('POST', '/api/auth/sign-in', input),
-    onSuccess: async (person) => {
-      // An answer still on its way was asked for without this sign-in.
-      await client.cancelQueries({ queryKey: queryKeys.me });
-      client.setQueryData(queryKeys.me, person);
+    onSuccess: (person) => {
+      forgetPerson(client);
+      changePerson(client, person);
     },
   });
   const { errors, form } = useForm(

@@ -25,8 +25,7 @@ function PeopleList() {
   const [open, setOpen] = useState<'add' | AdminPerson | null>(null);
   const close = () => setOpen(null);
 
-  const detail = ({ id, disabled, mustChangePassword }: AdminPerson) => {
-    if (id === me.id) return t('people.you');
+  const detail = ({ disabled, mustChangePassword }: AdminPerson) => {
     if (disabled) return t('people.off');
     return mustChangePassword ? t('people.pending') : undefined;
   };
@@ -47,13 +46,18 @@ function PeopleList() {
       )}
       {people.data && (
         <Rows>
-          {people.data.map((person) => (
-            <Row key={person.id} title={person.username} detail={detail(person)} onClick={() => setOpen(person)} />
-          ))}
+          {people.data.map((person) =>
+            // Resetting the own password would sign the admin out: losing the answer locks them out.
+            person.id === me.id ? (
+              <Row key={person.id} title={person.username} detail={t('people.you')} to="/settings/password" />
+            ) : (
+              <Row key={person.id} title={person.username} detail={detail(person)} onClick={() => setOpen(person)} />
+            ),
+          )}
         </Rows>
       )}
       {open === 'add' && <AddPersonSheet onClose={close} />}
-      {open && open !== 'add' && <PersonSheet person={open} isMe={open.id === me.id} onClose={close} />}
+      {open && open !== 'add' && <PersonSheet person={open} onClose={close} />}
     </Page>
   );
 }

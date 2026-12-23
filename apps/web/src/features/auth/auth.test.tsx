@@ -132,7 +132,7 @@ describe('a sign-in that ended', () => {
     const { user, client, path } = renderApp('/settings');
     await screen.findByRole('heading', { name: 'Settings' });
     api.set({ 'GET /api/me': SIGNED_OUT, 'POST /api/auth/sign-in': person() });
-    await client.invalidateQueries({ queryKey: queryKeys.me });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
     await signIn(user);
     await screen.findByRole('heading', { name: 'Settings' });
     expect(path()).toBe('/settings');
@@ -143,7 +143,7 @@ describe('a sign-in that ended', () => {
     const { user, client, path } = renderApp('/settings');
     await screen.findByRole('heading', { name: 'Settings' });
     api.set({ 'GET /api/me': SIGNED_OUT, 'POST /api/auth/sign-in': person({ id: 'p-ivo', username: 'ivo' }) });
-    await client.invalidateQueries({ queryKey: queryKeys.me });
+    void client.invalidateQueries({ queryKey: queryKeys.me });
     await signIn(user);
     await screen.findByRole('navigation');
     await waitFor(() => expect(path()).toBe('/'));
@@ -172,10 +172,13 @@ describe('changing the password', () => {
 
   it('works from Settings, and says so', async () => {
     fakeApi({ ...DATA, 'GET /api/me': person(), 'POST /api/me/password': NO_CONTENT });
-    const { user, path } = renderApp('/settings/password');
+    const { user, path, router } = renderApp('/settings/password');
     await save(user, 'a new long password');
     expect(await screen.findByRole('status')).toHaveTextContent('Your password is changed.');
     expect(path()).toBe('/settings');
+    // Nothing is left in the address that would say it again after a reload.
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(screen.getByRole('status')).toBeVisible();
   });
 
   it('says that the current password is wrong, without signing out', async () => {
@@ -196,6 +199,24 @@ describe('changing the password', () => {
     await save(user, next);
     expect(screen.getByLabelText('New password')).toHaveAccessibleDescription(text);
     expect(api.count('POST /api/me/password')).toBe(0);
+  });
+
+  it('says that it may have changed when the answer is lost', async () => {
+    fakeApi({ ...DATA, 'GET /api/me': person(), 'POST /api/me/password': OFFLINE });
+    const { user } = renderApp('/settings/password');
+    await save(user, 'a new long password');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('may already have changed');
+    expect(alert).toHaveTextContent('try the new one');
+  });
+
+  it('keeps what is wrong with one field while the other is corrected', async () => {
+    fakeApi({ ...DATA, 'GET /api/me': person() });
+    const { user } = renderApp('/settings/password');
+    await user.click(await screen.findByRole('button', { name: 'Save password' }));
+    await user.type(screen.getByLabelText('Current password'), 'x');
+    expect(screen.getByLabelText('Current password')).not.toBeInvalid();
+    expect(screen.getByLabelText('New password')).toBeInvalid();
   });
 
   it('goes on when the password was changed but the answer was lost', async () => {

@@ -1,4 +1,5 @@
 import type { ExerciseSummary, PlannedWorkoutView, ProgramView } from '@topgym/shared';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { MoreIcon } from '../../components/icons';
@@ -16,12 +17,14 @@ interface NextWorkoutProps {
   onSkip?: () => void;
   /** Only where there is something to choose from. */
   onChoose?: () => void;
-  /** Undefined while they are loading. */
+  /** Undefined until they are loaded. */
   exercises?: Map<string, ExerciseSummary>;
+  /** Shown in place of the blocks when the exercises could not be loaded. */
+  instead?: ReactNode;
 }
 
 /** The next planned workout of one active program. */
-export function NextWorkout({ program, planned, index, chosen, onSkip, onChoose, exercises }: NextWorkoutProps) {
+export function NextWorkout({ program, planned, index, chosen, onSkip, onChoose, exercises, instead }: NextWorkoutProps) {
   const { t } = useTranslation();
   return (
     <section className={`${styles.next} ${chosen ? styles.chosen : ''}`}>
@@ -42,10 +45,11 @@ export function NextWorkout({ program, planned, index, chosen, onSkip, onChoose,
         </p>
         <ProgramProgress program={program} index={index} lit={chosen && onSkip !== undefined} />
       </div>
-      {chosen && (
+      {chosen && !exercises && (instead || <LoadingBlocks count={planned.blocks.length} />)}
+      {chosen && exercises && (
         <ul className={styles.blocks}>
           {planned.blocks.map((block) => (
-            <PlannedBlock key={block.id} values={block.values} exercise={exercises?.get(block.exerciseId)} />
+            <PlannedBlock key={block.id} values={block.values} exercise={exercises.get(block.exerciseId)} />
           ))}
         </ul>
       )}
@@ -72,5 +76,18 @@ function PlannedBlock({ values, exercise }: PlannedBlockProps) {
       <span className="figure">{target?.work}</span>
       <span className={`figure ${styles.weight}`}>{target?.weight}</span>
     </li>
+  );
+}
+
+/** As many rows as there will be, so that nothing moves when the names arrive. */
+function LoadingBlocks({ count }: { count: number }) {
+  const { t } = useTranslation();
+  return (
+    <div role="status" className={styles.blocks}>
+      <span className="visually-hidden">{t('app.loading')}</span>
+      {Array.from({ length: count }, (_, at) => (
+        <div key={at} className={`${styles.block} ${styles.loading}`} />
+      ))}
+    </div>
   );
 }

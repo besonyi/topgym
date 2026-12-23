@@ -47,6 +47,8 @@ export function Home() {
 
   const workout: WorkoutView | null = current.data;
   const upcoming = programs.data.flatMap((program) => {
+    // Its next planned workout is the one being done: the program moves on when that is finished.
+    if (program.id === workout?.programId) return [];
     const next = nextWorkout(program);
     return next ? [{ program, ...next }] : [];
   });
@@ -106,15 +108,17 @@ export function Home() {
           onSkip={workout ? undefined : askToSkip}
           onChoose={workout || upcoming.length > 1 ? () => choose(program.id) : undefined}
           exercises={exercises.data}
+          instead={
+            exercises.isError && (
+              <ErrorNotice
+                error={exercises.error}
+                onRetry={() => void exercises.refetch()}
+                retrying={exercises.isFetching}
+              />
+            )
+          }
         />
       ))}
-      {chosen && exercises.isError && !exercises.data && (
-        <ErrorNotice
-          error={exercises.error}
-          onRetry={() => void exercises.refetch()}
-          retrying={exercises.isFetching}
-        />
-      )}
       {skipping && chosen && (
         <SkipSheet
           program={chosen.program}

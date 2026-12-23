@@ -15,10 +15,11 @@ export function AddPersonSheet({ onClose }: { onClose: () => void }) {
   const client = useQueryClient();
   const showTemporaryPassword = useShowTemporaryPassword();
   const add = useMutation({
-    mutationFn: (input: CreatePersonInput) => api<TemporaryPassword>('POST', '/api/admin/people', input),
+    mutationFn: (input: CreatePersonInput) =>
+      api<TemporaryPassword>('POST', '/api/admin/people', input, { keep: true }),
     onSuccess: ({ temporaryPassword }, { username }) => {
       onClose();
-      showTemporaryPassword({ username, password: temporaryPassword, own: false });
+      showTemporaryPassword({ username, password: temporaryPassword });
     },
     // If only the answer was lost, the person is in the list, and a reset gives a new password.
     onError: () => client.invalidateQueries({ queryKey: queryKeys.people }),
@@ -41,7 +42,7 @@ export function AddPersonSheet({ onClose }: { onClose: () => void }) {
           hint={t('people.usernameHint')}
           error={errors.username}
         />
-        {add.isError && <ErrorNotice error={add.error} />}
+        {add.isError && <ErrorNotice error={add.error} texts={{ network: 'people.addLost' }} />}
         <Button type="submit" variant="primary" busy={add.isPending}>
           {t('people.create')}
         </Button>

@@ -10,20 +10,19 @@ import { useShowTemporaryPassword } from './TemporaryPassword';
 
 interface PersonSheetProps {
   person: AdminPerson;
-  isMe: boolean;
   onClose: () => void;
 }
 
 /** What the admin can do with one account, each with what it leads to. */
-export function PersonSheet({ person: { id, username, disabled }, isMe, onClose }: PersonSheetProps) {
+export function PersonSheet({ person: { id, username, disabled }, onClose }: PersonSheetProps) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const showTemporaryPassword = useShowTemporaryPassword();
   const reset = useMutation({
-    mutationFn: () => api<TemporaryPassword>('POST', `/api/admin/people/${id}/reset-password`),
+    mutationFn: () => api<TemporaryPassword>('POST', `/api/admin/people/${id}/reset-password`, undefined, { keep: true }),
     onSuccess: ({ temporaryPassword }) => {
       onClose();
-      showTemporaryPassword({ username, password: temporaryPassword, own: isMe });
+      showTemporaryPassword({ username, password: temporaryPassword });
     },
   });
   const turn = useMutation({
@@ -33,25 +32,30 @@ export function PersonSheet({ person: { id, username, disabled }, isMe, onClose 
       onClose();
     },
   });
-  const error = reset.error ?? turn.error;
   const busy = reset.isPending || turn.isPending;
+  /** One at a time, so that what went wrong is always about the latest. */
+  const run = (action: () => void) => {
+    if (busy) return;
+    reset.reset();
+    turn.reset();
+    action();
+  };
+  const error = reset.error ?? turn.error;
 
   return (
     <Sheet title={username} onClose={onClose}>
       <div className={styles.action}>
-        <Button busy={reset.isPending} onClick={() => !busy && reset.mutate()}>
+        <Button busy={reset.isPending} onClick={() => run(() => reset.mutate())}>
           {t('people.reset')}
         </Button>
-        <p>{isMe ? t('people.resetOwnText') : t('people.resetText')}</p>
+        <p>{t('people.resetText')}</p>
       </div>
-      {!isMe && (
-        <div className={styles.action}>
-          <Button busy={turn.isPending} onClick={() => !busy && turn.mutate({ disabled: !disabled })}>
-            {disabled ? t('people.turnOn') : t('people.turnOff')}
-          </Button>
-          <p>{disabled ? t('people.turnOnText') : t('people.turnOffText')}</p>
-        </div>
-      )}
+      <div className={styles.action}>
+        <Button busy={turn.isPending} onClick={() => run(() => turn.mutate({ disabled: !disabled }))}>
+          {disabled ? t('people.turnOn') : t('people.turnOff')}
+        </Button>
+        <p>{disabled ? t('people.turnOnText') : t('people.turnOffText')}</p>
+      </div>
       {error && <ErrorNotice error={error} />}
       <Button onClick={onClose}>{t('common.cancel')}</Button>
     </Sheet>

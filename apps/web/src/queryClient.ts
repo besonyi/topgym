@@ -1,11 +1,16 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import type { Person } from '@topgym/shared';
 import { ApiError, hasCode, queryKeys } from './api';
+import { changeSignIn, duringSignIn } from './signInScope';
 
-/** Nobody is signed in any more: the gate shows signing in, then forgets what was loaded. */
-export function endSignIn(client: QueryClient): void {
+/**
+ * Someone signed in, or with null nobody is any more. Answers still on their way are ignored from
+ * here on. The gate then shows what fits, after forgetting what was loaded.
+ */
+export function changePerson(client: QueryClient, person: Person | null): void {
+  changeSignIn();
   void client.cancelQueries({ queryKey: queryKeys.me });
-  client.setQueryData(queryKeys.me, null);
+  client.setQueryData(queryKeys.me, person);
 }
 
 /**
@@ -24,7 +29,8 @@ export function forgetPerson(client: QueryClient): void {
  */
 export function reactToError(client: QueryClient, error: unknown): void {
   if (error instanceof ApiError && error.status === 401 && error.code !== 'wrong_credentials') {
-    endSignIn(client);
+    // Already signed out: signing in may be on its way, and must not be ignored.
+    if (client.getQueryData(queryKeys.me) !== null) changePerson(client, null);
   } else if (hasCode(error, 'password_change_required')) {
     client.setQueryData<Person | null>(queryKeys.me, (me) => me && { ...me, mustChangePassword: true });
   }
@@ -47,5 +53,10 @@ export function createQueryClient({ retryDelay = 1000 } = {}): QueryClient {
       mutations: { networkMode: 'always', gcTime: 0 },
     },
   });
+  // A callback that waits for one of these stops there, too, when the sign-in ends meanwhile.
+  for (const name of ['query', 'fetchQuery', 'refetchQueries', 'invalidateQueries'] as const) {
+    const original = client[name].bind(client) as (...args: unknown[]) => Promise<unknown>;
+    Object.assign(client, { [name]: (...args: unknown[]) => duringSignIn(original(...args)) });
+  }
   return client;
 }

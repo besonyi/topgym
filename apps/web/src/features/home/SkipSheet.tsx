@@ -43,7 +43,11 @@ export function SkipSheet({ program, planned, onClose, onOutdated }: SkipSheetPr
     <Sheet title={t('skip.title', { name: planned.name })} onClose={onClose}>
       <p>{text}</p>
       {skip.isError && <ErrorNotice error={skip.error} />}
-      <Button variant="primary" busy={skip.isPending} onClick={() => skip.mutate({ plannedWorkoutId: planned.id })}>
+      <Button
+        variant="primary"
+        busy={skip.isPending}
+        onClick={() => skip.mutate({ plannedWorkoutId: planned.id, week: program.week })}
+      >
         {t('skip.confirm')}
       </Button>
       <Button onClick={onClose}>{t('common.cancel')}</Button>

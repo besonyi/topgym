@@ -63,7 +63,7 @@ describe('starting a workout', () => {
   it('takes the planned workout that is next', async () => {
     const { ana } = await setUp();
     const { id, nextPlannedWorkoutId } = await activate(ana, program([[squat()], [bench()]]));
-    ok(await ana('POST', `/api/programs/${id}/skip`, { plannedWorkoutId: nextPlannedWorkoutId }));
+    ok(await ana('POST', `/api/programs/${id}/skip`, { plannedWorkoutId: nextPlannedWorkoutId, week: 1 }));
     expect(await start(ana, id)).toMatchObject({ name: 'B', blocks: [{ exerciseId: 'barbell-bench-press' }] });
   });
 
@@ -110,7 +110,7 @@ describe('starting a workout', () => {
     const { ana } = await setUp();
     const inactive = ok<ProgramView>(await ana('POST', '/api/programs', program([[squat()]])));
     const done = await activate(ana, program([[squat()]], { weeks: 1 }));
-    ok(await ana('POST', `/api/programs/${done.id}/skip`, { plannedWorkoutId: done.nextPlannedWorkoutId }));
+    ok(await ana('POST', `/api/programs/${done.id}/skip`, { plannedWorkoutId: done.nextPlannedWorkoutId, week: 1 }));
     for (const { id } of [inactive, done]) {
       const response = await ana('POST', '/api/workouts', { programId: id });
       expect(answer(response)).toEqual([409, { error: 'program_not_active' }]);
@@ -835,7 +835,8 @@ describe('a permanent swap', () => {
     const first = await start(ana, view.id);
     ok(await swap(ana, first, 0, 'barbell-bench-press', true));
     await finish(db, first.id, clock.now());
-    ok(await ana('POST', `/api/programs/${view.id}/skip`, { plannedWorkoutId: view.nextPlannedWorkoutId }));
+    const skipped = { plannedWorkoutId: view.nextPlannedWorkoutId, week: 1 };
+    ok(await ana('POST', `/api/programs/${view.id}/skip`, skipped));
     ok(await swap(ana, await start(ana, view.id), 0, 'barbell-bench-press', true));
     const [a, b] = (await readProgram(ana, view.id)).plannedWorkouts.map((planned) => planned.blocks[0].targetId);
     expect(b).toBe(a);

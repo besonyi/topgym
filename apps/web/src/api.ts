@@ -11,6 +11,7 @@ import type {
   WorkoutView,
 } from '@topgym/shared';
 import { queryOptions } from '@tanstack/react-query';
+import { changeSignIn, duringSignIn } from './signInScope';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -39,8 +40,19 @@ export const hasCode = (error: unknown, ...codes: ErrorCode[]): boolean =>
 /** A gym's Wi-Fi can hold a request forever; after this the person gets to try again. */
 const TIMEOUT_MS = 15_000;
 
-/** Asks the API. After a NetworkError a change may have been made all the same; only the answer is missing. */
-export async function api<T>(method: Method, path: string, body?: unknown): Promise<T> {
+interface ApiOptions {
+  /** Give the answer even if the sign-in has ended since. Only for one that cannot be had again. */
+  keep?: boolean;
+}
+
+/**
+ * Asks the API. After a NetworkError a change may have been made all the same; only the answer is
+ * missing. When the sign-in ends before the answer is there, the promise never settles.
+ */
+export const api = <T>(method: Method, path: string, body?: unknown, options?: ApiOptions): Promise<T> =>
+  duringSignIn(request<T>(method, path, body), options);
+
+async function request<T>(method: Method, path: string, body: unknown): Promise<T> {
   let response: Response;
   let text: string;
   try {
@@ -92,7 +104,13 @@ export const queries = {
   /** Null when nobody is signed in. */
   me: queryOptions({
     queryKey: queryKeys.me,
-    queryFn: (): Promise<Person | null> => api<Person>('GET', '/api/me'),
+    queryFn: async ({ client }): Promise<Person | null> => {
+      const person = await api<Person>('GET', '/api/me');
+      const before = client.getQueryData<Person | null>(queryKeys.me);
+      // Someone else signed in in another tab.
+      if (before && before.id !== person.id) changeSignIn();
+      return person;
+    },
   }),
   people: queryOptions({
     queryKey: queryKeys.people,

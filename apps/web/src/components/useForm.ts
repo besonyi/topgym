@@ -4,7 +4,7 @@ type Errors<Name extends string> = Partial<Record<Name, string>>;
 
 /**
  * A short form that is checked when it is sent. `check` returns what is wrong per field; with
- * nothing wrong, `send` gets the values. A message goes away as soon as something is typed.
+ * nothing wrong, `send` gets the values. A message goes away as soon as its field is changed.
  */
 export function useForm<Name extends string>(
   names: readonly Name[],
@@ -25,5 +25,10 @@ export function useForm<Name extends string>(
     else send(values);
   };
 
-  return { errors, form: { noValidate: true, onSubmit, onChange: () => setErrors({}) } };
+  const onChange = (event: FormEvent<HTMLFormElement>) => {
+    const { name } = event.target as HTMLInputElement;
+    setErrors((before) => ({ ...before, [name]: undefined }));
+  };
+
+  return { errors, form: { noValidate: true, onSubmit, onChange } };
 }

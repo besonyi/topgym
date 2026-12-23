@@ -14,7 +14,7 @@ export function useStartWorkout() {
       } catch (error) {
         if (!hasCode(error, 'workout_in_progress')) throw error;
         // Null if it was finished just now.
-        return client.fetchQuery({ ...queries.currentWorkout, staleTime: 0 });
+        return client.query({ ...queries.currentWorkout, staleTime: 0 });
       }
     },
     onSuccess: (workout) => {

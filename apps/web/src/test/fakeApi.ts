@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 import type { ErrorBody, ErrorCode } from '@topgym/shared';
 
 class Failure {
@@ -32,6 +33,13 @@ export interface FakeApi {
   lastBody(route: string): unknown;
   /** Changes what routes answer from now on. */
   set(routes: Routes): void;
+}
+
+/** An answer that comes only when the test says so. */
+export function lateAnswer() {
+  let resolve: (answer: unknown) => void;
+  const promise = new Promise((settle) => (resolve = settle));
+  return { route: () => promise, arrive: (answer: unknown) => act(async () => resolve(answer)) };
 }
 
 /** Replaces `fetch`. Routes are written `GET /api/me`; one that is not given fails the request loudly. */
