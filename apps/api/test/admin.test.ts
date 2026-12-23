@@ -244,23 +244,26 @@ describe('the log', () => {
   });
 });
 
-describe('create-admin', () => {
-  const script = fileURLToPath(new URL('../src/admin/create-admin.ts', import.meta.url));
-  const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
+const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
 
-  function createAdmin(args: string[], databaseUrl = testDatabaseUrl) {
-    return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-      execFile(tsx, [script, ...args], { env: { ...process.env, DATABASE_URL: databaseUrl } }, (error, out, err) => {
-        resolve({ code: error ? Number(error.code) : 0, stdout: out, stderr: err });
-      });
+/** Runs a command of `src/admin` as on the server. */
+function run(command: 'create-admin' | 'reset-password', args: string[], databaseUrl = testDatabaseUrl) {
+  const script = fileURLToPath(new URL(`../src/admin/${command}.ts`, import.meta.url));
+  return new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+    execFile(tsx, [script, ...args], { env: { ...process.env, DATABASE_URL: databaseUrl } }, (error, out, err) => {
+      resolve({ code: error ? Number(error.code) : 0, stdout: out, stderr: err });
     });
-  }
+  });
+}
 
+const printedPassword = (stdout: string) => /^Temporary password \(shown once\): (.+)$/m.exec(stdout)![1];
+
+describe('create-admin', () => {
   it('makes an admin whose temporary password works and must be changed', async () => {
     const { app } = await createTestApp();
-    const { code, stdout, stderr } = await createAdmin(['Boss']);
+    const { code, stdout, stderr } = await run('create-admin', ['Boss']);
     expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
-    const temporaryPassword = /^Temporary password \(shown once\): (.+)$/m.exec(stdout)![1];
+    const temporaryPassword = printedPassword(stdout);
     expect(temporaryPassword).toMatch(TEMPORARY_PASSWORD);
     const signedIn = await postSignIn(app, 'boss', temporaryPassword);
     expect(signedIn.json()).toMatchObject({ username: 'boss', isAdmin: true, mustChangePassword: true });
@@ -270,7 +273,7 @@ describe('create-admin', () => {
     const { app, db } = await createTestApp();
     await createPerson(app, 'ana');
     const before = await db.select().from(people);
-    const { code, stdout, stderr } = await createAdmin(['ana']);
+    const { code, stdout, stderr } = await run('create-admin', ['ana']);
     expect(code).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toBe('The username "ana" is already taken. Nothing was changed.\n');
@@ -279,7 +282,7 @@ describe('create-admin', () => {
 
   it.each([[[]], [['ab']], [['two', 'names']]])('refuses the arguments %j', async (args) => {
     const { db } = await createTestApp();
-    const { code, stdout, stderr } = await createAdmin(args);
+    const { code, stdout, stderr } = await run('create-admin', args);
     expect(code).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toContain('Usage: create-admin <username>');
@@ -287,11 +290,54 @@ describe('create-admin', () => {
   });
 
   it('reports a database failure without the values it was sending', async () => {
-    const { code, stdout, stderr } = await createAdmin(['boss'], 'postgres://topgym:topgym@127.0.0.1:1/topgym_test');
+    const { code, stdout, stderr } = await run('create-admin', ['boss'], 'postgres://topgym:topgym@127.0.0.1:1/topgym_test');
     expect(code).toBe(1);
     expect(stdout).toBe('');
     expect(stderr).toContain('ECONNREFUSED');
     expect(stderr).not.toContain('argon2');
+  });
+});
+
+describe('reset-password', () => {
+  it('gives the one account a temporary password that must be changed, and ends its sign-ins', async () => {
+    const { app, boss, ana } = await setUp();
+    const { code, stdout, stderr } = await run('reset-password', ['Boss']);
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    expect(printedPassword(stdout)).toMatch(TEMPORARY_PASSWORD);
+
+    expect((await boss('GET', '/api/me')).statusCode).toBe(401);
+    expect((await postSignIn(app, 'boss')).statusCode).toBe(401);
+    expect((await postSignIn(app, 'boss', printedPassword(stdout))).json()).toMatchObject({
+      isAdmin: true,
+      mustChangePassword: true,
+    });
+    expect((await ana('GET', '/api/me')).statusCode).toBe(200);
+  });
+
+  it('says that an account is off, and leaves it off', async () => {
+    const { app, db } = await createTestApp();
+    await createPerson(app, 'ana', { disabledAt: new Date() });
+    const { code, stdout } = await run('reset-password', ['ana']);
+    expect(code).toBe(0);
+    expect(stdout).toContain('The account is off');
+    expect((await db.select().from(people))[0].disabledAt).not.toBeNull();
+  });
+
+  it('changes nothing for a username that does not exist', async () => {
+    const { app, db } = await createTestApp();
+    await createPerson(app, 'ana');
+    const before = await db.select().from(people);
+    const { code, stdout, stderr } = await run('reset-password', ['anna']);
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toBe('There is no account "anna". Nothing was changed.\n');
+    expect(await db.select().from(people)).toEqual(before);
+  });
+
+  it('needs exactly one username', async () => {
+    const { code, stderr } = await run('reset-password', []);
+    expect(code).toBe(1);
+    expect(stderr).toContain('Usage: reset-password <username>');
   });
 });
 

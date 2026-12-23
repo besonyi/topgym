@@ -6,13 +6,13 @@ import {
 } from '@topgym/shared';
 import { eq } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import { hashPassword, temporaryPassword } from '../auth/passwords';
 import type { SignInLimits } from '../auth/routes';
 import { endSignInsOf } from '../auth/sessions';
 import { people } from '../db/schema';
 import { requireAdmin } from '../http/auth';
 import { AppError } from '../http/errors';
 import { idParam } from '../http/params';
+import { createAccount, resetPassword } from './accounts';
 
 export function registerAdminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
   app.register(async (admin) => adminRoutes(admin, signInLimits), { prefix: '/api/admin' });
@@ -42,35 +42,18 @@ function adminRoutes(app: FastifyInstance, signInLimits: SignInLimits): void {
 
   app.post('/people', async (request): Promise<TemporaryPassword> => {
     const { username } = createPersonSchema.parse(request.body);
-    const password = temporaryPassword();
-    const created = await db
-      .insert(people)
-      .values({ username, passwordHash: await hashPassword(password), mustChangePassword: true })
-      .onConflictDoNothing({ target: people.username })
-      .returning({ id: people.id });
-    if (created.length === 0) throw new AppError(409, 'username_taken');
+    const password = await createAccount(db, { username });
+    if (password === null) throw new AppError(409, 'username_taken');
     return { temporaryPassword: password };
   });
 
   app.post('/people/:id/reset-password', async (request): Promise<TemporaryPassword> => {
     const id = idParam(request.params);
-    const password = temporaryPassword();
-    const passwordHash = await hashPassword(password);
-    const username = await db.transaction(async (tx) => {
-      // The row first, then the sign-ins: a sign-in in progress holds or waits for the row, so it
-      // is either ended here or sees the new password.
-      const changed = await tx
-        .update(people)
-        .set({ passwordHash, mustChangePassword: true })
-        .where(eq(people.id, id))
-        .returning({ username: people.username });
-      if (changed.length === 0) throw new AppError(404, 'not_found');
-      await endSignInsOf(tx, id);
-      return changed[0].username;
-    });
+    const reset = await resetPassword(db, { id });
+    if (!reset) throw new AppError(404, 'not_found');
     // Someone locked out by wrong guesses can use the temporary password at once.
-    signInLimits.clearFailuresOf(username);
-    return { temporaryPassword: password };
+    signInLimits.clearFailuresOf(reset.username);
+    return { temporaryPassword: reset.password };
   });
 
   app.patch('/people/:id', async (request, reply) => {
