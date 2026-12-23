@@ -1,0 +1,5 @@
+/* Spaced as the rest of the sheet. */
+.entry {
+  display: grid;
+  gap: var(--space-4);
+}

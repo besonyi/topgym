@@ -7,6 +7,7 @@ import { useFocusWrong } from '../../components/useFocusWrong';
 import type { SetValues } from './prefill';
 import { SetFields } from './SetFields';
 import { readSetForm, setFormOf, type SetErrors } from './setForm';
+import styles from './SetSheet.module.css';
 import { WarmUpToggle } from './WarmUpToggle';
 
 interface SetSheetProps {
@@ -42,7 +43,8 @@ export function SetSheet(props: SetSheetProps) {
   return (
     <Sheet title={title} onClose={onClose} dismissible={!busy}>
       {note && <p className="quiet">{note}</p>}
-      <div ref={content}>
+      {/* What is being saved stays as it is until there is an answer. */}
+      <div ref={content} className={styles.entry} inert={busy}>
         <SetFields
           exercise={exercise}
           form={form}
@@ -52,8 +54,8 @@ export function SetSheet(props: SetSheetProps) {
             setForm(changed);
           }}
         />
+        <WarmUpToggle isOn={form.warmUp} onChange={(warmUp) => setForm({ ...form, warmUp })} />
       </div>
-      <WarmUpToggle isOn={form.warmUp} onChange={(warmUp) => setForm({ ...form, warmUp })} />
       {problem}
       <Button variant="primary" busy={busy} onClick={save}>
         {t('set.save')}

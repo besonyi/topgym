@@ -131,7 +131,16 @@ export const targetChange = (
   before: TargetValues,
   after: TargetValues,
   more: Partial<TargetChange> = {},
-): TargetChange => ({ exerciseId, outcome: 'hit', dropped: false, before, after, misses: 0, ...more });
+): TargetChange => ({
+  exerciseId,
+  outcome: 'hit',
+  dropped: false,
+  before,
+  after,
+  misses: 0,
+  rule: 'reps_then_weight',
+  ...more,
+});
 
 /** A working set of so many reps with so many grams. */
 export const doneSet = (id: string, reps: number, weightG: number | null, more: Partial<SetView> = {}): SetView => ({

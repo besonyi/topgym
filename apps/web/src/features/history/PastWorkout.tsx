@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { MAX_SETS_PER_BLOCK, type ExerciseSummary, type WorkoutBlockView, type WorkoutView } from '@topgym/shared';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useParams } from 'react-router';
 import { hasCode, queries } from '../../api';
@@ -41,8 +41,7 @@ function OnePastWorkout({ id }: { id: string }) {
   if (hasCode(workout.error, 'not_found')) return <NotFound />;
   const waitingFor = [workout, exercises];
   const failed = waitingFor.filter(({ data, isError }) => !data && isError);
-  const isInProgress = workout.data?.finishedAt === null;
-  if (!workout.data || !exercises.data || (!isInProgress && summary.isPending)) {
+  if (!workout.data || !exercises.data) {
     return (
       <Page title={t('history.title')} hideTitle back={back}>
         {failed.length === 0 ? (
@@ -75,7 +74,13 @@ function OnePastWorkout({ id }: { id: string }) {
     );
   }
   // From before a correction, and what that changed could not be loaded.
-  const isOutdated = summary.isError && summary.dataUpdatedAt < workout.dataUpdatedAt;
+  const isOutdated = summary.isError && summary.data && !hasSameSets(summary.data.workout, workout.data);
+  // Only in its own place: the sets stay, with a sheet that may be open on them.
+  let instead: ReactNode;
+  if (summary.isPending) instead = <Loading />;
+  else if (isOutdated || !summary.data) {
+    instead = <ErrorNotice error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} />;
+  }
   return (
     <Page
       title={title}
@@ -91,11 +96,7 @@ function OnePastWorkout({ id }: { id: string }) {
         workout={workout.data}
         summary={isOutdated ? undefined : summary.data}
         exercises={exercises.data}
-        instead={
-          (isOutdated || !summary.data) && (
-            <ErrorNotice error={summary.error} onRetry={() => void summary.refetch()} retrying={summary.isFetching} />
-          )
-        }
+        instead={instead}
       />
       <PastSets workout={workout.data} exercises={exercises.data} />
     </Page>
@@ -104,6 +105,9 @@ function OnePastWorkout({ id }: { id: string }) {
 
 const isFinished = (workout: WorkoutView): workout is WorkoutView & { finishedAt: string } =>
   workout.finishedAt !== null;
+
+const hasSameSets = (one: WorkoutView, other: WorkoutView): boolean =>
+  JSON.stringify(one.blocks.map(({ sets }) => sets)) === JSON.stringify(other.blocks.map(({ sets }) => sets));
 
 interface PastSetsProps {
   workout: WorkoutView;

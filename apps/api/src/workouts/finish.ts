@@ -49,7 +49,9 @@ async function changesOf(tx: Tx, workoutId: string): Promise<TargetChange[]> {
     dropped,
     before: before.values,
     after: after.values,
-    misses: after.missCount,
+    // The target itself starts again from 0 after a drop.
+    misses: dropped ? before.missCount + 1 : after.missCount,
+    rule: before.rule,
   }));
 }
 

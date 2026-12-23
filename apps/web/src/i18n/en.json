@@ -297,7 +297,8 @@
     "help": "{{weight}} of help",
     "noAddedWeight": "no added weight",
     "both": "{{work}} with {{weight}}",
-    "sameExercise": "{{name}} ({{work}})",
+    "sameExercise": "{{name}} ({{target}})",
+    "everyTime": "weight every time",
     "unchanged": "No change for {{names}}."
   },
   "history": {

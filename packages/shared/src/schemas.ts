@@ -322,8 +322,9 @@ export interface TargetChange {
   dropped: boolean;
   before: TargetValues;
   after: TargetValues;
-  /** The misses in a row after this change; 0 again after a drop. */
+  /** The misses in a row with this workout; at a drop, those that led to it. */
   misses: number;
+  rule: SetRule;
 }
 
 /** The answer of finishing a workout, the first time and every time after. */

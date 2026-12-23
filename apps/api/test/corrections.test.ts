@@ -77,6 +77,7 @@ describe('correcting the latest result', () => {
       before: squatAt(60_000),
       after: squatAt(60_000),
       misses: 1,
+      rule: 'weight_every_time',
     });
     // The program itself does not move.
     const { week, nextPlannedWorkoutId } = await readProgram(ana, view.id);
@@ -104,7 +105,12 @@ describe('correcting the latest result', () => {
     ok(await remove(ana, third.id, third.setIds[0]));
     // 54 kg, rounded down to a step.
     expect(await squatTarget()).toEqual(target(52_500));
-    expect(await changeOf(third.id)).toMatchObject({ outcome: 'miss', dropped: true, after: squatAt(52_500) });
+    expect(await changeOf(third.id)).toMatchObject({
+      outcome: 'miss',
+      dropped: true,
+      after: squatAt(52_500),
+      misses: 3,
+    });
   });
 
   it('takes an added set', async () => {
@@ -141,6 +147,7 @@ describe('correcting the latest result', () => {
       before: squatAt(60_000),
       after: squatAt(60_000),
       misses: 0,
+      rule: 'weight_every_time',
     });
     ok(await put(ana, done.id, randomUUID(), aSet(done.blockId)));
     expect(await squatTarget()).toEqual(target(60_000, 1));
@@ -305,6 +312,7 @@ describe('a correction that changes a target', () => {
       before: squatAt(60_000),
       after: squatAt(65_000),
       misses: 0,
+      rule: 'weight_every_time',
     });
     expect(await all.squatTarget()).toEqual(target(65_000));
   });

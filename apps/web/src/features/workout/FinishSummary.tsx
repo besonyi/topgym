@@ -10,7 +10,7 @@ import { workingSets } from './progress';
 interface FinishSummaryProps {
   /** Finished, as it is now. */
   workout: WorkoutView & { finishedAt: string };
-  /** What it did to the targets; undefined when that could not be loaded. */
+  /** What it did to the targets; undefined while that is not known. */
   summary?: Summary;
   exercises: Map<string, ExerciseSummary>;
   /** Shown in place of the targets then. */

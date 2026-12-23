@@ -1,5 +1,5 @@
 import { applyResult, type SetResult, type TargetChange, type TargetState, type TargetValues } from '@topgym/shared';
-import type { ExerciseSummary } from '@topgym/shared';
+import type { ExerciseSummary, SetRule } from '@topgym/shared';
 import { ASSISTED_DIP, exercise, PULL_UP, reps, workout, workoutBlock } from '../../test/fixtures';
 import { describeChanges } from './changeText';
 
@@ -24,15 +24,16 @@ interface Done {
   sets?: number;
   missCount?: number;
   stepG?: number;
+  rule?: SetRule;
 }
 
 /** The change as the rules make it of a target and this many equal sets. */
 function changeOf(
   { id, ...facts }: ExerciseSummary,
   values: TargetValues,
-  { count, weightG = values.weightG, sets = values.sets, missCount = 0, stepG = 2500 }: Done,
+  { count, weightG = values.weightG, sets = values.sets, missCount = 0, stepG = 2500, rule = 'reps_then_weight' }: Done,
 ): TargetChange {
-  const state: TargetState = { rule: 'reps_then_weight', stepG, values, missCount };
+  const state: TargetState = { rule, stepG, values, missCount };
   const set: SetResult = {
     reps: values.kind === 'reps' ? count : null,
     seconds: values.kind === 'hold' ? count : null,
@@ -40,7 +41,9 @@ function changeOf(
     warmUp: false,
   };
   const { outcome, dropped, next } = applyResult(state, Array.from({ length: sets }, () => set), facts);
-  return { exerciseId: id, outcome, dropped, before: values, after: next.values, misses: next.missCount };
+  // As the API gives it: at a drop, the misses that led to it.
+  const misses = dropped ? missCount + 1 : next.missCount;
+  return { exerciseId: id, outcome, dropped, before: values, after: next.values, misses, rule };
 }
 
 const describeAll = (changes: TargetChange[], blocks = changes.map((one) => workoutBlock(one.exerciseId, one.before))) =>
@@ -106,7 +109,8 @@ describe('after a miss', () => {
     ['Squat stayed at 100 kg, 1 miss', SQUAT, reps(5, 5, 5, 100_000), { count: 5, weightG: 90_000 }],
     ['Push-ups stayed at 3 × 8–12, 1 miss', PUSH_UPS, reps(3, 8, 12, null), { count: 7 }],
     ['Pull-Up stayed at +5 kg, 1 miss', PULL_UP, reps(3, 8, 12, 5_000), { count: 7 }],
-    ['Plank stayed at 45 s, 1 miss', PLANK, hold(3, 45, 10_000), { count: 40 }],
+    ['Plank stayed at 45 s, 1 miss', PLANK, hold(3, 45), { count: 40 }],
+    ['Plank stayed at 45 s with +10 kg, 1 miss', PLANK, hold(3, 45, 10_000), { count: 40 }],
     ['Assisted Dip Machine stayed at 30 kg of help, 1 miss', ASSISTED_DIP, reps(3, 8, 12, 30_000), { count: 7 }],
     ['Assisted Dip Machine stayed at 3 × 8–12, 1 miss', ASSISTED_DIP, reps(3, 8, 12, 0), { count: 7 }],
     // It cannot get any easier, so it does not drop.
@@ -130,6 +134,12 @@ describe('after three misses', () => {
   ])('says "%s"', (text, exercise, before, count) => {
     expect(sentence(exercise, before, { count, missCount: 2 })).toBe(text);
   });
+
+  it('says how many there were when the target could not get easier before', () => {
+    expect(sentence(PUSH_UPS, reps(3, 8, 12, null), { count: 7, missCount: 4 })).toBe(
+      'Push-ups dropped to 3 × 7–10 after 5 misses',
+    );
+  });
 });
 
 describe('several exercises', () => {
@@ -150,6 +160,24 @@ describe('several exercises', () => {
     const { sentences, unchanged } = describeAll([hit, other]);
     expect(sentences.map(({ text }) => text)).toEqual(['Bench press (3 × 8–12) went up to 62.5 kg']);
     expect(unchanged).toEqual(['Bench press (1 × 5)']);
+  });
+
+  it('are told apart by more when two targets of one exercise have the same numbers', () => {
+    const namesOf = (...targets: [TargetValues, Done][]) =>
+      describeAll(targets.map(([values, done]) => changeOf(BENCH, values, { ...done, sets: 0 }))).unchanged;
+    const everyTime = { count: 5, rule: 'weight_every_time' } as const;
+    expect(namesOf([reps(3, 5, 5, 60_000), { count: 5 }], [reps(3, 5, 5, 60_000), everyTime])).toEqual([
+      'Bench press (3 × 5)',
+      'Bench press (3 × 5, weight every time)',
+    ]);
+    // After some progress two with the same rule can meet.
+    expect(namesOf([reps(3, 5, 5, 60_000), { count: 5 }], [reps(3, 5, 5, 70_000), { count: 5 }])).toEqual([
+      'Bench press (3 × 5, 60 kg)',
+      'Bench press (3 × 5, 70 kg)',
+    ]);
+    expect(
+      namesOf([reps(3, 5, 5, 60_000), { count: 5 }], [reps(3, 5, 5, 70_000), { count: 5 }], [reps(3, 5, 5, 70_000), everyTime]),
+    ).toEqual(['Bench press (3 × 5, 60 kg)', 'Bench press (3 × 5, 70 kg)', 'Bench press (3 × 5, 70 kg, weight every time)']);
   });
 
   it('are not both changed and unchanged when two places share a target', () => {

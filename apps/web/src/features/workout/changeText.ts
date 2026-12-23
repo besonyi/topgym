@@ -1,10 +1,4 @@
-import {
-  MISSES_BEFORE_DROP,
-  type ExerciseSummary,
-  type FinishSummary,
-  type TargetChange,
-  type TargetValues,
-} from '@topgym/shared';
+import type { ExerciseSummary, FinishSummary, TargetChange, TargetValues } from '@topgym/shared';
 import { formatTarget, formatWeight } from '../../format';
 import i18n from '../../i18n';
 
@@ -31,10 +25,7 @@ export function describeChanges(
     const exercise = exercises.get(change.exerciseId);
     // Without the exercise there is no telling what its numbers mean.
     if (!exercise) continue;
-    const isOnly = changes.filter(({ exerciseId }) => exerciseId === exercise.id).length === 1;
-    const name = isOnly
-      ? exercise.nameEn
-      : i18n.t('summary.sameExercise', { name: exercise.nameEn, work: formatTarget(change.before, exercise).work });
+    const name = nameOf(change, changes.filter(({ exerciseId }) => exerciseId === exercise.id), exercise);
     const text = sentenceOf(change, exercise, name);
     if (text) texts.sentences.push({ text, isHit: change.outcome === 'hit' });
     else texts.unchanged.push(name);
@@ -48,6 +39,23 @@ export function describeChanges(
   return texts;
 }
 
+/** The name of the exercise. If it has several targets, with as much of this one as tells it from the others. */
+function nameOf(change: TargetChange, same: TargetChange[], exercise: ExerciseSummary): string {
+  const { t } = i18n;
+  if (same.length === 1) return exercise.nameEn;
+  const describe = ({ before, rule }: TargetChange) => {
+    const { work, weight } = formatTarget(before, exercise);
+    const everyTime = rule === 'weight_every_time' && t('summary.everyTime');
+    return [[work], [work, everyTime], [work, weight], [work, weight, everyTime]].map((parts) =>
+      parts.filter(Boolean).join(', '),
+    );
+  };
+  const all = same.map(describe);
+  // If nothing tells them apart it is -1, which takes the longest.
+  const enough = all[0].findIndex((_, at) => new Set(all.map((texts) => texts[at])).size === all.length);
+  return t('summary.sameExercise', { name: exercise.nameEn, target: describe(change).at(enough) });
+}
+
 /**
  * One sentence, or null if there is nothing to tell. All in the past tense, whose verbs are the
  * same for "Bench Press" and "Pull Ups", and which stays true in a workout of long ago.
@@ -58,14 +66,15 @@ function sentenceOf(change: TargetChange, exercise: ExerciseSummary, name: strin
   const { hasNewWeight, hasNewWork } = compare(before, after);
   const goal = goalOf(change, exercise);
   const isHelpOnly = exercise.weightIsAssistance && hasNewWeight && !hasNewWork;
+  const misses = t('summary.misses', { count: change.misses });
 
   if (dropped) {
-    const values = { name, goal, misses: t('summary.misses', { count: MISSES_BEFORE_DROP }) };
+    const values = { name, goal, misses };
     return isHelpOnly ? t('summary.moreHelp', values) : t('summary.dropped', values);
   }
   const isFirstWeight = exercise.measure === 'weight_reps' && before.weightG === null && after.weightG !== null;
   if (outcome === 'miss') {
-    const values = { name, goal, misses: t('summary.misses', { count: change.misses }) };
+    const values = { name, goal, misses };
     return isFirstWeight ? t('summary.startedMiss', values) : t('summary.stayed', values);
   }
   if (!hasNewWeight && !hasNewWork) return null;
@@ -88,9 +97,11 @@ function goalOf({ before, after }: TargetChange, exercise: ExerciseSummary): str
   const work =
     after.kind === 'hold' ? t('units.seconds', { value: after.seconds }) : formatTarget(after, exercise).work;
   const { hasNewWeight, hasNewWork } = compare(before, after);
-  if (hasNewWeight && hasNewWork) return t('summary.both', { work, weight: weightOf(after, exercise) });
+  const both = () => t('summary.both', { work, weight: weightOf(after, exercise) });
+  if (hasNewWeight && hasNewWork) return both();
   if (hasNewWeight) return weightOf(after, exercise);
-  if (hasNewWork || after.kind === 'hold') return work;
+  if (hasNewWork) return work;
+  if (after.kind === 'hold') return after.weightG ? both() : work;
   // Without help or added weight there is only the work to go by; a barbell has 0 kg, too.
   const isWorkOnly = !after.weightG && (exercise.measure !== 'weight_reps' || exercise.weightIsAssistance);
   return isWorkOnly ? work : weightOf(after, exercise);

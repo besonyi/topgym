@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { QueryClient } from '@tanstack/react-query';
 import type { FinishSummary, SetInput, WorkoutView } from '@topgym/shared';
 import { fakeApi, lateAnswer, OFFLINE } from '../../test/fakeApi';
 import { fakeWorkout } from '../../test/fakeWorkout';
@@ -77,6 +78,16 @@ const puts = ({ api }: Opened) =>
   api.calls
     .filter(({ route }) => route.startsWith('PUT '))
     .map(({ route, body }) => ({ id: route.split('/').at(-1), ...(body as SetInput) }));
+/** Time for what was answered to be on screen. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+/** Asks again for what is loaded, as coming back to the app does. */
+async function reload(client: QueryClient, queryKey: string[], { isAnswered = true } = {}) {
+  await act(async () => {
+    const answers = client.invalidateQueries({ queryKey });
+    if (isAnswered) await answers;
+  });
+  await settle();
+}
 async function correct({ user }: Opened, name: string, field: string, text: string) {
   await user.click(await screen.findByRole('button', { name }));
   await user.clear(screen.getByLabelText(field));
@@ -159,6 +170,125 @@ describe('a past workout', () => {
     opened.api.set({ [FINISH]: opened.summary });
     await opened.user.click(button('Try again'));
     expect(await screen.findByText('Barbell Bench Press went up to 62.5 kg')).toBeVisible();
+  });
+
+  it('keeps what a workout did when only loading it again fails, without a correction', async () => {
+    const { api, client } = open();
+    expect(await screen.findByText(/^No change for/)).toBeVisible();
+    api.set({ [FINISH]: OFFLINE });
+    // The workout itself is newer than its summary then.
+    await reload(client, ['workouts']);
+    expect(client.getQueryState(['workouts', 'summary', 'workout-1'])?.status).toBe('error');
+    expect(screen.getByText(/^No change for/)).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows the sets while the summary is still loading, and only its place waits', async () => {
+    const late = lateAnswer();
+    const { summary } = open({}, { [FINISH]: late.route });
+    const set = await screen.findByRole('button', { name: 'Set 3: 60 kg × 11. Change' });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    await late.arrive(summary());
+    expect(await screen.findByText(/^No change for/)).toBeVisible();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(set).toBeInTheDocument();
+  });
+
+  it('changes nothing in an open sheet when the summary is loaded again', async () => {
+    const late = lateAnswer();
+    const { api, client, summary, user } = open({}, { [FINISH]: OFFLINE });
+    await screen.findByRole('alert');
+    await user.click(button('Set 3: 60 kg × 11. Change'));
+    await user.click(button('More: Reps'));
+    const opened = sheet();
+    api.set({ [FINISH]: late.route });
+    await reload(client, ['workouts', 'summary'], { isAnswered: false });
+    expect(sheet()).toBe(opened);
+    expect(screen.getByLabelText('Reps')).toHaveValue('12');
+    await late.arrive(summary());
+    expect(await screen.findByText(/^No change for/)).toBeInTheDocument();
+    expect(sheet()).toBe(opened);
+    expect(screen.getByLabelText('Reps')).toHaveValue('12');
+  });
+
+  it('keeps the sheet, its values and the id of an added set when neither it nor the summary gets through', async () => {
+    const opened = open({}, { [PUT]: OFFLINE, [FINISH]: OFFLINE });
+    const { api, server, user } = opened;
+    await screen.findByRole('alert');
+    await user.click(button('Add a set to Barbell Bench Press'));
+    await user.click(button('More: Reps'));
+    const values = () => ['Weight, kg', 'Reps'].map((name) => screen.getByLabelText<HTMLInputElement>(name).value);
+    const [before, element, asked] = [values(), sheet(), api.count(FINISH)];
+    await user.click(button('Save set'));
+    expect(await within(sheet()).findByRole('alert')).toHaveTextContent('This set may not be saved yet.');
+    await waitFor(() => expect(api.count(FINISH)).toBeGreaterThan(asked + 1));
+    await settle();
+    expect(sheet()).toBe(element);
+    expect(values()).toEqual(before);
+    api.set({ [PUT]: server.routes[PUT] });
+    await user.click(button('Save set'));
+    await noSheet();
+    expect(puts(opened)).toHaveLength(2);
+    expect(puts(opened)[1]).toEqual(puts(opened)[0]);
+  });
+
+  it('has an added set once when it was stored, its answer was lost and it is saved again', async () => {
+    const opened = open({}, { [FINISH]: OFFLINE });
+    const { api, server, user } = opened;
+    api.set({
+      [PUT]: (body: unknown, route: string) => {
+        server.routes[PUT](body, route);
+        return OFFLINE;
+      },
+    });
+    await screen.findByRole('alert');
+    await user.click(button('Add a set to Barbell Bench Press'));
+    await user.click(button('Save set'));
+    await within(sheet()).findByRole('alert');
+    // It shows up behind the sheet, which stays.
+    expect(await screen.findByRole('button', { name: /^Set 4: / })).toBeInTheDocument();
+    await settle();
+    api.set({ [PUT]: server.routes[PUT] });
+    await user.click(button('Save set'));
+    await noSheet();
+    expect(new Set(puts(opened).map(({ id }) => id)).size).toBe(1);
+    expect(server.now.blocks[0].sets).toHaveLength(5);
+    expect(button(/^Set 4: /)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Set 5: / })).not.toBeInTheDocument();
+  });
+
+  it('does not say what a workout did before a correction whose answer was lost', async () => {
+    const { api, server, user } = open();
+    expect(await screen.findByText(/^No change for/)).toBeVisible();
+    api.set({
+      [FINISH]: OFFLINE,
+      [PUT]: (body: unknown, route: string) => {
+        server.routes[PUT](body, route);
+        return OFFLINE;
+      },
+    });
+    await user.click(button('Set 3: 60 kg × 11. Change'));
+    await user.click(button('More: Reps'));
+    await user.click(button('Save set'));
+    await within(sheet()).findByRole('alert');
+    dismiss();
+    await noSheet();
+    expect(await screen.findByRole('button', { name: 'Set 3: 60 kg × 12. Change' })).toBeVisible();
+    await waitFor(() => expect(screen.queryByText(/^No change for/)).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  it('cannot be edited while it is being saved', async () => {
+    const late = lateAnswer();
+    const { user } = open({}, { [PUT]: late.route });
+    await user.click(await screen.findByRole('button', { name: 'Set 3: 60 kg × 11. Change' }));
+    const fields = () => [screen.getByLabelText('Weight, kg'), screen.getByLabelText('Reps'), button('Warm-up')];
+    for (const field of fields()) expect(field.closest('[inert]')).toBeNull();
+    await user.click(button('Save set'));
+    for (const field of fields()) expect(field.closest('[inert]')).not.toBeNull();
+    await late.arrive(OFFLINE);
+    await within(sheet()).findByRole('alert');
+    for (const field of fields()) expect(field.closest('[inert]')).toBeNull();
   });
 
   it('says before saving when the next target can change, and not where there is none', async () => {
