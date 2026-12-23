@@ -1,16 +1,18 @@
-import type {
-  ErrorBody,
-  ErrorCode,
-  ExerciseHistory,
-  ExerciseList,
-  PeopleList,
-  Person,
-  ProgramList,
-  ProgramView,
-  WorkoutList,
-  WorkoutView,
+import {
+  WORKOUTS_PER_PAGE,
+  type ErrorBody,
+  type ErrorCode,
+  type ExerciseHistory,
+  type ExerciseList,
+  type FinishSummary,
+  type PeopleList,
+  type Person,
+  type ProgramList,
+  type ProgramView,
+  type WorkoutList,
+  type WorkoutView,
 } from '@topgym/shared';
-import { queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { duringSignIn } from './signInScope';
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -96,6 +98,7 @@ export const queryKeys = {
   workouts: ['workouts'],
   currentWorkout: ['workouts', 'current'],
   workout: (id: string) => ['workouts', 'one', id],
+  finishSummary: (id: string) => ['workouts', 'summary', id],
   finishedWorkouts: ['workouts', 'finished'],
 } as const;
 
@@ -140,8 +143,25 @@ export const queries = {
       queryKey: queryKeys.workout(id),
       queryFn: () => api<WorkoutView>('GET', `/api/workouts/${id}`),
     }),
+  /**
+   * What finishing a workout did to its targets, with the corrections since. Only for one that is
+   * finished: asking for that of a workout in progress finishes it.
+   */
+  finishSummary: (id: string) =>
+    queryOptions({
+      queryKey: queryKeys.finishSummary(id),
+      queryFn: () => api<FinishSummary>('POST', `/api/workouts/${id}/finish`),
+    }),
+  /** Newest first, a page at a time. */
+  finishedWorkouts: infiniteQueryOptions({
+    queryKey: queryKeys.finishedWorkouts,
+    queryFn: ({ pageParam }) => finishedWorkouts(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) =>
+      page.length < WORKOUTS_PER_PAGE ? undefined : (page.at(-1)!.finishedAt ?? undefined),
+  }),
 };
 
 /** A page of finished workouts, newest first; `before` is the `finishedAt` of the last one shown. */
-export const finishedWorkouts = async (before?: string) =>
+const finishedWorkouts = async (before?: string) =>
   (await api<WorkoutList>('GET', `/api/workouts${before ? `?before=${encodeURIComponent(before)}` : ''}`)).workouts;

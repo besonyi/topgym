@@ -46,7 +46,12 @@ export function useEndWorkout(workoutId: string, saving: Saving) {
         if (!saving.isEmpty()) throw new NotAllSaved();
         return api<FinishSummary>('POST', `${path}/finish`);
       }),
-    onSuccess: () => leave(`/history/${workoutId}`),
+    onSuccess: (summary) => {
+      // So that its screen has everything at once.
+      client.setQueryData(queryKeys.workout(workoutId), summary.workout);
+      client.setQueryData(queryKeys.finishSummary(workoutId), summary);
+      leave(`/history/${workoutId}`);
+    },
     onError,
   });
   const discard = useMutation({

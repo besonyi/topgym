@@ -1,0 +1,44 @@
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  margin: 0;
+}
+
+.figures dt {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.figures dd {
+  margin: 0;
+  font-size: var(--size-heading);
+  font-stretch: var(--narrow);
+  font-weight: var(--weight-heavy);
+  line-height: 1.15;
+  word-spacing: 0.08em;
+}
+
+.targets {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.targets h2 {
+  font-size: var(--size-heading);
+}
+
+.targets ul {
+  display: grid;
+  gap: var(--space-3);
+  text-wrap: pretty;
+}
+
+/* A target that was met is what one trains for: larger than the rest. */
+.hit {
+  font-size: var(--size-figure);
+  font-stretch: var(--narrow);
+  font-weight: var(--weight-heavy);
+  line-height: 1.2;
+  word-spacing: 0.08em;
+}

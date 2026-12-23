@@ -1,4 +1,5 @@
-import type { SetView, WorkoutBlockView } from '@topgym/shared';
+import type { ExerciseSummary, SetView, WorkoutBlockView } from '@topgym/shared';
+import { workingSets } from './progress';
 
 /** What to start from when nothing says how much: neither a target nor a set done before. */
 const START = { reps: 10, seconds: 30 };
@@ -39,3 +40,7 @@ export function prefill(
   const reps = Math.min(target.repsHigh, Math.max(target.repsLow, lastReps));
   return { reps, seconds: null, weightG };
 }
+
+/** What a set that is added to a block starts at. */
+export const prefillNext = (block: WorkoutBlockView, { measure }: ExerciseSummary): SetValues =>
+  prefill(block, workingSets(block).length, { weightIsOptional: measure !== 'weight_reps' });

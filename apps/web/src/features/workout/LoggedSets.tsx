@@ -1,7 +1,7 @@
 import type { ExerciseSummary, SetView, WorkoutBlockView } from '@topgym/shared';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatSet } from '../../format';
+import { LoggedSet, setNames } from './LoggedSet';
 import styles from './LoggedSets.module.css';
 import type { SetStates } from './pendingSets';
 import { workingSets } from './progress';
@@ -20,7 +20,7 @@ export function LoggedSets({ block, exercise, states, isEntering, onOpen }: Logg
   const { t } = useTranslation();
   const done = workingSets(block).length;
   const empty = Math.max((block.target?.sets ?? 0) - done, isEntering ? 1 : 0);
-  let number = 0;
+  const names = setNames(t, block.sets);
   const list = useRef<HTMLUListElement>(null);
   // The place of the next set stays in sight, with those before it one swipe away.
   useEffect(() => {
@@ -29,27 +29,16 @@ export function LoggedSets({ block, exercise, states, isEntering, onOpen }: Logg
   }, [block.id, block.sets.length, isEntering]);
   return (
     <ul ref={list} className={styles.sets} aria-label={t('set.logged')}>
-      {block.sets.map((set) => {
-        const name = set.warmUp ? t('set.warmUp') : t('set.number', { number: ++number });
-        const state = states[set.id];
-        const note = state === 'failed' ? t('set.notSaved') : state === 'saving' ? t('set.saving') : undefined;
-        const change = t('set.change', { name, done: formatSet(set, exercise) });
-        return (
-          <li key={set.id}>
-            <button
-              type="button"
-              className={`${styles.set} ${styles.done} ${set.warmUp ? styles.warmUp : ''}`}
-              aria-label={note ? `${change}. ${note}` : change}
-              onClick={() => onOpen(set, name)}
-            >
-              <span className={`${styles.name} ${state === 'failed' ? styles.failed : ''}`}>
-                {state === 'failed' ? note : name}
-              </span>
-              <span className="figure">{formatSet(set, exercise, { short: true })}</span>
-            </button>
-          </li>
-        );
-      })}
+      {block.sets.map((set, at) => (
+        <LoggedSet
+          key={set.id}
+          set={set}
+          name={names[at]}
+          exercise={exercise}
+          state={states[set.id]}
+          onOpen={() => onOpen(set, names[at])}
+        />
+      ))}
       {Array.from({ length: empty }, (_, at) => (
         // What they say is above already: which set it is, of how many.
         <li

@@ -1,4 +1,15 @@
-import { formatClock, formatGoal, formatSet, formatTarget, formatWeight } from './format';
+import {
+  formatClock,
+  formatDay,
+  formatDuration,
+  formatGoal,
+  formatMoment,
+  formatSet,
+  formatSpan,
+  formatTarget,
+  formatTime,
+  formatWeight,
+} from './format';
 import { exercise, reps } from './test/fixtures';
 
 const bench = exercise('barbell-bench-press', 'Barbell Bench Press');
@@ -75,4 +86,58 @@ describe('formatClock', () => {
     [65, '1:05'],
     [600, '10:00'],
   ])('writes %i s as %s', (seconds, text) => expect(formatClock(seconds)).toBe(text));
+});
+
+describe('formatDuration', () => {
+  it.each([
+    [59, 'under 1 min'],
+    [60, '1 min'],
+    [55 * 60 + 40, '55 min'],
+    [3600, '1 h'],
+    [72 * 60, '1 h 12 min'],
+    [49 * 3600 + 180, '49 h 3 min'],
+  ])('writes %i s as %s', (seconds, text) => {
+    const start = new Date('2026-12-23T17:05:00.000Z');
+    expect(formatDuration(start.toISOString(), new Date(start.getTime() + seconds * 1000).toISOString())).toBe(text);
+  });
+});
+
+describe('dates and times', () => {
+  /** A moment by the clock of the phone, whatever its time zone. */
+  const at = (day: number, hours: number, minutes: number, year = 2026) =>
+    new Date(year, 11, day, hours, minutes).toISOString();
+  const phoneIn = (...languages: string[]) => vi.spyOn(navigator, 'languages', 'get').mockReturnValue(languages);
+  // One space is as good as another, also the narrow one before PM.
+  const plain = (text: string) => text.replace(/\s/g, ' ');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 23, 20) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('are written as the phone writes them', () => {
+    phoneIn('en-GB', 'en');
+    expect(formatTime(at(23, 17, 5))).toBe('17:05');
+    expect(formatDay(at(23, 17, 5))).toBe('Wed 23 Dec');
+    expect(formatMoment(at(23, 17, 5))).toBe('Wed 23 Dec, 17:05');
+    expect(formatSpan(at(23, 17, 5), at(23, 18, 0))).toBe('Wed 23 Dec, 17:05–18:00');
+    phoneIn('en-US', 'en');
+    expect(plain(formatTime(at(23, 17, 5)))).toBe('5:05 PM');
+    expect(formatDay(at(23, 17, 5))).toBe('Wed Dec 23');
+    expect(plain(formatMoment(at(23, 17, 5)))).toBe('Wed Dec 23, 5:05 PM');
+  });
+
+  it('stay in the language of the app when the phone has another', () => {
+    phoneIn('ro-RO', 'ro');
+    expect(formatDay(at(23, 17, 5))).toBe('Wed 23 Dec');
+  });
+
+  it('have the year when it is another one', () => {
+    phoneIn('en-GB');
+    expect(formatDay(at(23, 17, 5, 2025))).toBe('Tue 23 Dec 2025');
+    expect(formatMoment(at(23, 17, 5, 2025))).toBe('Tue 23 Dec 2025, 17:05');
+  });
 });

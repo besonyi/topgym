@@ -1,0 +1,60 @@
+.trend {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  /* Half of the highest and lowest number stands out. */
+  padding-block: 0.625rem 0;
+}
+
+.values {
+  position: relative;
+}
+
+.values span {
+  position: absolute;
+  right: 0;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+  line-height: 1;
+  transform: translateY(-50%);
+}
+
+.values .width {
+  position: static;
+  visibility: hidden;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  height: 11rem;
+  /* The last value is on the edge. */
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1px;
+}
+
+.line {
+  stroke: var(--text-quiet);
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+
+/* The latest one is as bright as its number above; a ring sets it off from the line. */
+.last {
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 2px;
+}
+
+.dates {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  gap: var(--space-4);
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}

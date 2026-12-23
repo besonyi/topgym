@@ -1,10 +1,12 @@
 import type {
   ExerciseSummary,
+  ListedWorkout,
   Person,
   PlannedBlockView,
   PlannedWorkoutView,
   ProgramView,
   SetView,
+  TargetChange,
   TargetValues,
   WorkoutBlockView,
   WorkoutView,
@@ -111,6 +113,25 @@ export const workout = (more: Partial<WorkoutView> = {}): WorkoutView => ({
   blocks: [],
   ...more,
 });
+
+/** Push, on 21 December, in 55 minutes. */
+export const finished = (more: Partial<WorkoutView> = {}): WorkoutView =>
+  workout({ startedAt: '2026-12-21T17:05:00.000Z', finishedAt: '2026-12-21T18:00:00.000Z', ...more });
+
+/** So many finished workouts, newest first: one a day at noon, back from 20 December. */
+export const finishedList = (count: number, from = 0): ListedWorkout[] =>
+  Array.from({ length: count }, (_, at) => {
+    const finishedAt = new Date(Date.UTC(2026, 11, 20 - from - at, 12)).toISOString();
+    return finished({ id: `past-${from + at}`, name: `Push ${from + at}`, startedAt: finishedAt, finishedAt });
+  });
+
+/** What a workout did to a target: a hit, unless it says otherwise. */
+export const targetChange = (
+  exerciseId: string,
+  before: TargetValues,
+  after: TargetValues,
+  more: Partial<TargetChange> = {},
+): TargetChange => ({ exerciseId, outcome: 'hit', dropped: false, before, after, misses: 0, ...more });
 
 /** A working set of so many reps with so many grams. */
 export const doneSet = (id: string, reps: number, weightG: number | null, more: Partial<SetView> = {}): SetView => ({

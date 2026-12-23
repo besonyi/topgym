@@ -9,10 +9,12 @@ type RowProps = {
   detail?: ReactNode;
   /** The one of the list that is open already. */
   isCurrent?: boolean;
+  /** For the screen it leads to, such as where that one goes back to. */
+  state?: unknown;
 } & ({ to: string; onClick?: never } | { to?: never; onClick: () => void });
 
 /** One entry of a list that opens something: a screen with `to`, a sheet with `onClick`. */
-export function Row({ title, detail, isCurrent, to, onClick }: RowProps) {
+export function Row({ title, detail, isCurrent, state, to, onClick }: RowProps) {
   const content = (
     <>
       <span className={styles.text}>
@@ -29,7 +31,7 @@ export function Row({ title, detail, isCurrent, to, onClick }: RowProps) {
           {content}
         </button>
       ) : (
-        <Link to={to} className={styles.row} aria-current={isCurrent || undefined}>
+        <Link to={to} state={state} className={styles.row} aria-current={isCurrent || undefined}>
           {content}
         </Link>
       )}
@@ -37,6 +39,16 @@ export function Row({ title, detail, isCurrent, to, onClick }: RowProps) {
   );
 }
 
-export function Rows({ children }: { children: ReactNode }) {
-  return <ul className={styles.rows}>{children}</ul>;
+interface RowsProps {
+  /** For screen readers, where no heading above says it. */
+  label?: string;
+  children: ReactNode;
+}
+
+export function Rows({ label, children }: RowsProps) {
+  return (
+    <ul className={styles.rows} aria-label={label}>
+      {children}
+    </ul>
+  );
 }

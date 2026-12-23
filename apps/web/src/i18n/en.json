@@ -11,7 +11,6 @@
     "hide": "Hide",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
-    "notReady": "This screen is not ready yet.",
     "less": "Less: {{label}}",
     "more": "More: {{label}}"
   },
@@ -53,7 +52,10 @@
     "seconds": "{{value}} s",
     "reps_one": "{{count}} rep",
     "reps_other": "{{count}} reps",
-    "repsRange": "{{range}} reps"
+    "repsRange": "{{range}} reps",
+    "hours": "{{value}} h",
+    "minutes": "{{value}} min",
+    "underMinute": "under 1 min"
   },
   "signIn": {
     "username": "Username",
@@ -277,8 +279,40 @@
     "program": "Your program stays where it is.",
     "keep": "Keep it"
   },
+  "summary": {
+    "sets": "Sets",
+    "warmUps": "Warm-ups",
+    "time": "Time",
+    "targets": "Your targets",
+    "done": "Done",
+    "up": "{{name}} went up to {{goal}}",
+    "lessHelp": "{{name}} went down to {{goal}}",
+    "started": "{{name}} started at {{goal}}",
+    "startedMiss": "{{name}} started at {{goal}}, {{misses}}",
+    "stayed": "{{name}} stayed at {{goal}}, {{misses}}",
+    "dropped": "{{name}} dropped to {{goal}} after {{misses}}",
+    "moreHelp": "{{name}} went up to {{goal}} after {{misses}}",
+    "misses_one": "{{count}} miss",
+    "misses_other": "{{count}} misses",
+    "help": "{{weight}} of help",
+    "noAddedWeight": "no added weight",
+    "both": "{{work}} with {{weight}}",
+    "sameExercise": "{{name}} ({{work}})",
+    "unchanged": "No change for {{names}}."
+  },
   "history": {
-    "title": "Past workout"
+    "title": "Past workouts",
+    "empty": "Every workout you finish shows up here, with its sets.",
+    "sets_zero": "No sets",
+    "sets_one": "{{count}} set",
+    "sets_other": "{{count}} sets",
+    "inProgress": "This workout is still in progress.",
+    "setOf": "{{exercise}}: {{set}}",
+    "add": "Add set",
+    "addTo": "Add a set to {{name}}",
+    "targetNote": "If this is the latest result for its target, your next target can change, too.",
+    "saveLost": "No connection. This set may not be saved yet. Try again; it is never saved twice.",
+    "deleteLost": "No connection. This set may not be deleted yet. Try again."
   },
   "exercises": {
     "search": "Search",
@@ -291,6 +325,22 @@
     "none": "No exercise fits. Try another word or fewer filters.",
     "clear": "Clear search and filters",
     "more": "Show more"
+  },
+  "exercise": {
+    "muscles": "Muscles",
+    "alsoWorks": "Also works",
+    "equipment": "Equipment",
+    "history": "History",
+    "empty": "Nothing yet. Once you finish a workout with this exercise, its sets and your trend show up here."
+  },
+  "trend": {
+    "weight": "Heaviest set per workout",
+    "added": "Most added weight per workout",
+    "help": "Least help per workout",
+    "reps": "Most reps per workout",
+    "seconds": "Longest hold per workout",
+    "lowerIsBetter": "Lower is better: the machine helps you less.",
+    "inWords": "{{title}}. First, {{firstDay}}: {{first}}. Best: {{best}}. Last, {{lastDay}}: {{last}}."
   },
   "programs": {
     "empty": "A program lists your workouts for some weeks. Home shows the next one, and the targets rise as you get stronger.",

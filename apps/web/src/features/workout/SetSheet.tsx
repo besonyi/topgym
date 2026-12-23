@@ -1,5 +1,5 @@
 import type { ExerciseSummary, SetView } from '@topgym/shared';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../components/Button';
 import { Sheet } from '../../components/Sheet';
@@ -16,11 +16,19 @@ interface SetSheetProps {
   exercise: ExerciseSummary;
   onClose: () => void;
   onSave: (values: SetValues & Pick<SetView, 'warmUp'>) => void;
-  onDelete: () => void;
+  /** Not for a set that is only being added. */
+  onDelete?: () => void;
+  /** What saving or deleting it can lead to. */
+  note?: string;
+  /** Why it could not be saved, for one that is saved while the sheet is open. */
+  problem?: ReactNode;
+  /** It is being saved or deleted; until that is done the sheet stays. */
+  busy?: boolean;
 }
 
 /** One logged set, to correct, to mark as a warm-up, or to delete. */
-export function SetSheet({ title, set, exercise, onClose, onSave, onDelete }: SetSheetProps) {
+export function SetSheet(props: SetSheetProps) {
+  const { title, set, exercise, onClose, onSave, onDelete, note, problem, busy } = props;
   const { t } = useTranslation();
   const [form, setForm] = useState(() => setFormOf(set, exercise, set.warmUp));
   const [errors, setErrors] = useState<SetErrors>({});
@@ -32,7 +40,8 @@ export function SetSheet({ title, set, exercise, onClose, onSave, onDelete }: Se
     focusWrong();
   };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} dismissible={!busy}>
+      {note && <p className="quiet">{note}</p>}
       <div ref={content}>
         <SetFields
           exercise={exercise}
@@ -45,10 +54,15 @@ export function SetSheet({ title, set, exercise, onClose, onSave, onDelete }: Se
         />
       </div>
       <WarmUpToggle isOn={form.warmUp} onChange={(warmUp) => setForm({ ...form, warmUp })} />
-      <Button variant="primary" onClick={save}>
+      {problem}
+      <Button variant="primary" busy={busy} onClick={save}>
         {t('set.save')}
       </Button>
-      <Button onClick={onDelete}>{t('set.delete')}</Button>
+      {onDelete && (
+        <Button busy={busy} onClick={onDelete}>
+          {t('set.delete')}
+        </Button>
+      )}
     </Sheet>
   );
 }

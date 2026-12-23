@@ -2,9 +2,8 @@ import type { ExerciseSummary, WorkoutBlockView } from '@topgym/shared';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFocusWrong } from '../../components/useFocusWrong';
-import { takesWeight } from '../programs/blockForm';
 import type { Saving } from './personSets';
-import { prefill } from './prefill';
+import { prefillNext } from './prefill';
 import { isComplete, nextPosition, workingSets } from './progress';
 import { useRest } from './restTimer';
 import { readSetForm, setFormOf, type SetErrors, type SetForm } from './setForm';
@@ -24,10 +23,8 @@ export function useSetEntry(workoutId: string, saving: Saving) {
   const [announcement, setAnnouncement] = useState('');
   const [content, focusWrong] = useFocusWrong<HTMLDivElement>();
 
-  const formOf = (block: WorkoutBlockView, exercise: ExerciseSummary): SetForm => {
-    const weightIsOptional = takesWeight(exercise) && exercise.measure !== 'weight_reps';
-    return typed[keyOf(block)] ?? setFormOf(prefill(block, workingSets(block).length, { weightIsOptional }), exercise);
-  };
+  const formOf = (block: WorkoutBlockView, exercise: ExerciseSummary): SetForm =>
+    typed[keyOf(block)] ?? setFormOf(prefillNext(block, exercise), exercise);
 
   return {
     /** Around the fields, for the focus of one that is wrong. */

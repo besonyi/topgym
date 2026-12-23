@@ -31,7 +31,7 @@ export interface RuleResult {
 }
 
 const HOLD_STEP_S = 5;
-const MISSES_BEFORE_DROP = 3;
+export const MISSES_BEFORE_DROP = 3;
 /** What a lowered weight is rounded down to when the step is 0. */
 const DROP_STEP_G = 500;
 

@@ -1,6 +1,6 @@
 import type { WorkoutView } from '@topgym/shared';
 import { useTranslation } from 'react-i18next';
-import { formatDay, formatTime } from '../../format';
+import { formatMoment, formatTime } from '../../format';
 import { withPending } from '../workout/pendingSets';
 import { useUnsavedSets } from '../workout/personSets';
 import styles from './Home.module.css';
@@ -19,7 +19,7 @@ export function InProgress({ workout }: { workout: WorkoutView }) {
       <p>
         {isToday
           ? t('home.startedAt', { time })
-          : t('home.startedOn', { date: `${formatDay(workout.startedAt)}, ${time}` })}
+          : t('home.startedOn', { date: formatMoment(workout.startedAt) })}
       </p>
       <p>{t('home.sets', { count: sets })}</p>
     </section>

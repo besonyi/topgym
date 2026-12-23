@@ -10,6 +10,7 @@ import { ExerciseArea } from './features/exercises/ExerciseArea';
 import { ExerciseList } from './features/exercises/ExerciseList';
 import { ExerciseScreen } from './features/exercises/ExerciseScreen';
 import { PastWorkout } from './features/history/PastWorkout';
+import { WorkoutHistory } from './features/history/WorkoutHistory';
 import { Home } from './features/home/Home';
 import { ProgramList } from './features/programs/ProgramList';
 import { ProgramScreen } from './features/programs/ProgramScreen';
@@ -78,6 +79,7 @@ export const routes: RouteObject[] = [
                       { path: ':id', element: <ExerciseScreen /> },
                     ],
                   },
+                  { path: '/history', element: <WorkoutHistory /> },
                   { path: '/history/:id', element: <PastWorkout /> },
                   { path: '/settings', element: <Settings /> },
                   { path: '/settings/password', element: <ChangePassword /> },

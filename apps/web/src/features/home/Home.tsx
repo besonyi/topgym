@@ -7,6 +7,7 @@ import { Button, ButtonLink } from '../../components/Button';
 import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
+import { Row, Rows } from '../../components/Row';
 import { useExercisesById } from '../exercises/useExercisesById';
 import { UnsavedNotes } from '../workout/UnsavedNotes';
 import { InProgress } from './InProgress';
@@ -121,6 +122,9 @@ export function Home() {
           }
         />
       ))}
+      <Rows>
+        <Row title={t('history.title')} to="/history" />
+      </Rows>
       {skipping && chosen && (
         <SkipSheet
           program={chosen.program}

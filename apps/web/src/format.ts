@@ -58,12 +58,46 @@ export function formatSet(
 export const formatClock = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
+/** The locale of the phone, or that of the app's language when the phone has another one. */
+const dateLocale = () =>
+  navigator.languages.find((name) => name.split('-')[0] === i18n.language) ?? locale();
+
+const DAY = { weekday: 'short', day: 'numeric', month: 'short' } as const;
+/** The year only where it is another one than now. */
+const yearOf = (...dates: Date[]) =>
+  dates.some((date) => date.getFullYear() !== new Date().getFullYear()) ? ({ year: 'numeric' } as const) : {};
+
+/** Without the comma that some locales put after the weekday. */
+const joined = (parts: Pick<Intl.DateTimeFormatPart, 'type' | 'value'>[]): string =>
+  parts.map(({ value }, at) => (parts[at - 1]?.type === 'weekday' ? value.replace(',', '') : value)).join('');
+
 /** `18:05` */
 export const formatTime = (iso: string): string =>
-  new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
+  new Intl.DateTimeFormat(dateLocale(), { timeStyle: 'short' }).format(new Date(iso));
 
-/** `Mon 21 Dec` */
-export const formatDay = (iso: string): string =>
-  new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
-    .format(new Date(iso))
-    .replace(',', '');
+/** `Mon 21 Dec`, or `Tue 23 Dec 2025` */
+export function formatDay(iso: string): string {
+  const date = new Date(iso);
+  return joined(new Intl.DateTimeFormat(dateLocale(), { ...DAY, ...yearOf(date) }).formatToParts(date));
+}
+
+/** `Mon 21 Dec, 18:05` */
+export const formatMoment = (iso: string): string => `${formatDay(iso)}, ${formatTime(iso)}`;
+
+/** `Mon 21 Dec, 17:05–18:00`; with both days when they differ. */
+export function formatSpan(startIso: string, endIso: string): string {
+  const [start, end] = [new Date(startIso), new Date(endIso)];
+  const options = { ...DAY, ...yearOf(start, end), hour: 'numeric', minute: '2-digit' } as const;
+  return joined(new Intl.DateTimeFormat(dateLocale(), options).formatRangeToParts(start, end));
+}
+
+/** `1 h 12 min`, in whole minutes that have passed. */
+export function formatDuration(startIso: string, endIso: string): string {
+  const minutes = Math.floor((Date.parse(endIso) - Date.parse(startIso)) / 60_000);
+  if (minutes < 1) return i18n.t('units.underMinute');
+  const parts = [
+    minutes >= 60 && i18n.t('units.hours', { value: Math.floor(minutes / 60) }),
+    minutes % 60 > 0 && i18n.t('units.minutes', { value: minutes % 60 }),
+  ];
+  return parts.filter(Boolean).join(' ');
+}
