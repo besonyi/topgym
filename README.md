@@ -52,4 +52,5 @@ accounts behind each time, so do not point them at the app that people use.
 Exercise data by MoveKit (https://movekit.com), CC BY 4.0. `apps/api/data/movekit.json` is its
 dataset without the links to its media, written by `pnpm --filter api build-data`. How each
 exercise is measured is ours, kept by hand in `apps/api/data/overlay.json`. An exercise is never
-removed from these files once the app has used it, because past workouts refer to it.
+removed from these files once the app has used it, because past workouts refer to it; and one that
+people use keeps its measure. The API does not start with files that break either rule.

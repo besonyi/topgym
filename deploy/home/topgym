@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Docker Compose for TopGYM on a server, always with the current release and with the settings that
+# stay when the release changes. It finds them from where it is itself:
+#   <folder>/.env
+#   <folder>/current -> releases/<commit>
+#   <folder>/releases/<commit>/deploy/home/topgym
+#
+#   topgym use <commit>             makes that release the current one; starts and stops nothing
+#   topgym <command of Compose>     such as: topgym up -d --build --wait
+set -euo pipefail
+
+fail() {
+  echo "topgym: $*" >&2
+  exit 1
+}
+
+here=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+[[ $here == */releases/*/deploy/home ]] || fail "$here is not in a release on a server; see README.md"
+folder=${here%/releases/*}
+
+release() { [[ -L $folder/current ]] && basename "$(readlink "$folder/current")"; }
+
+if [[ ${1-} == use ]]; then
+  [[ $# == 2 && $2 =~ ^[0-9a-f]+$ && -f $folder/releases/$2/deploy/home/compose.yaml ]] ||
+    fail "use one of these: $(ls "$folder/releases" | xargs)"
+  before=$(release) || before='none'
+  # In one step: there is always a current release.
+  ln -sfn "releases/$2" "$folder/current.new"
+  mv -T "$folder/current.new" "$folder/current"
+  echo "Current release: $2 (before: $before)"
+  exit
+fi
+
+RELEASE=$(release) || fail "there is no current release yet: $0 use <commit>"
+[[ -f $folder/.env ]] || fail "$folder/.env is missing; see README.md"
+export RELEASE
+exec docker compose --env-file "$folder/.env" --file "$folder/current/deploy/home/compose.yaml" "$@"

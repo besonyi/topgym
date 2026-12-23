@@ -1,4 +1,5 @@
 # TopGYM on a server of your own. README.md says how to install, update, back up and restore it.
+# Always run through the script topgym beside this file: it says which .env and which RELEASE.
 name: topgym
 
 x-service: &service
@@ -22,7 +23,7 @@ services:
     environment:
       POSTGRES_USER: topgym
       POSTGRES_DB: topgym
-      POSTGRES_PASSWORD: &password ${POSTGRES_PASSWORD:?copy .env.example to .env and fill it in}
+      POSTGRES_PASSWORD: &password ${POSTGRES_PASSWORD:?fill it in in .env, as README.md says}
     volumes:
       - db:/var/lib/postgresql/data
     tmpfs:
@@ -41,6 +42,8 @@ services:
 
   api:
     <<: *service
+    # Named after the release, so that the one before is still there to go back to.
+    image: ${COMPOSE_PROJECT_NAME}-api:${RELEASE:?use the script topgym instead of docker compose}
     build:
       context: ../..
       dockerfile: deploy/home/Dockerfile
@@ -48,10 +51,12 @@ services:
     environment:
       DATABASE_URL: postgres://topgym@db:5432/topgym
       PGPASSWORD: *password
-      WEB_ORIGIN: ${WEB_ORIGIN:?copy .env.example to .env and fill it in}
+      WEB_ORIGIN: ${WEB_ORIGIN:?fill it in in .env, as README.md says}
       HOST: 0.0.0.0
       PORT: "3001"
-      # web hands on one address, and nothing else reaches this container.
+      # Whoever calls is believed about the address a request came from. That is web, which hands on
+      # the one address it saw. This port is not published: only this machine itself and the other
+      # containers here could call it, too, and none of them has a reason to lie.
       TRUST_PROXY: "true"
     depends_on:
       db:
@@ -69,6 +74,7 @@ services:
 
   web:
     <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-web:${RELEASE:?use the script topgym instead of docker compose}
     build:
       context: ../..
       dockerfile: deploy/home/Dockerfile
@@ -92,6 +98,7 @@ services:
 
   backup:
     <<: *service
+    image: ${COMPOSE_PROJECT_NAME}-backup:${RELEASE:?use the script topgym instead of docker compose}
     build:
       context: ../..
       dockerfile: deploy/home/Dockerfile
@@ -102,9 +109,10 @@ services:
       PGUSER: topgym
       PGDATABASE: topgym
       PGPASSWORD: *password
+    # Not on the API: when a new version does not start, the backups go on and restore.sh is there.
+    # backup.sh waits for the tables itself.
     depends_on:
-      # Which has made its tables by then.
-      api:
+      db:
         condition: service_healthy
     volumes:
       - type: bind
