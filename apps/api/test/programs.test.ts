@@ -12,7 +12,7 @@ import type { LightMyRequestResponse } from 'fastify';
 import type { Db } from '../src/db/client';
 import { exercises, plannedBlocks, plannedWorkouts, programs, targets } from '../src/db/schema';
 import { seedExercises } from '../src/exercises/seed';
-import { advanceProgram, writeTargetState } from '../src/programs/service';
+import { advanceProgram, raiseVersion, writeTargetState } from '../src/programs/service';
 import { createTestApp, signIn, type Caller } from './helpers';
 
 const reps = (sets: number, repsLow: number, repsHigh: number, weightG: number | null = null): TargetValues => ({
@@ -318,7 +318,7 @@ describe('changing a program', () => {
       const kept = (await targetIds(db, view))[1 - changed];
       await setTarget(db, kept, { missCount: 2 });
       const edited = await read(ana, view.id);
-      Object.assign(edited.plannedWorkouts[changed].blocks[0], squat(null));
+      Object.assign(edited.plannedWorkouts[changed].blocks[0], squat(40_000));
 
       const saved = await save(ana, edited);
 
@@ -400,20 +400,26 @@ describe('changing a program', () => {
       expect(saved.plannedWorkouts.map((planned) => planned.blocks[0].missCount)).toEqual([missCount, missCount]);
     });
 
-    it('counts when a day that joins brings another weight', async () => {
-      const { ana, view } = await sharing();
-      const days = [...view.plannedWorkouts, { name: 'C', blocks: [squat(40_000)] }];
-      const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, { ...view, plannedWorkouts: days }));
-      expect(weights(saved)).toEqual([40_000, 40_000, 40_000]);
-    });
-
-    it.each([0, 2])('keeps an earned weight when a day without one is added at place %i', async (place) => {
+    it.each([
+      [0, null],
+      [0, 40_000],
+      [2, null],
+      [2, 40_000],
+    ])('is taken over by a day added at place %i with weight %s', async (place, weightG) => {
       const { ana, view } = await sharing();
       const days: ProgramInput['plannedWorkouts'] = [...view.plannedWorkouts];
-      days.splice(place, 0, { name: 'C', blocks: [squat(null)] });
+      days.splice(place, 0, { name: 'C', blocks: [squat(weightG)] });
       const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, { ...view, plannedWorkouts: days }));
       expect(weights(saved)).toEqual([70_000, 70_000, 70_000]);
       expect(saved.plannedWorkouts[place].blocks[0].missCount).toBe(1);
+    });
+
+    it('still changes by hand when a day is added with another weight', async () => {
+      const { ana, view } = await sharing();
+      view.plannedWorkouts[1].blocks[0].values.weightG = 80_000;
+      const days = [{ name: 'C', blocks: [squat(40_000)] }, ...view.plannedWorkouts];
+      const saved = viewOf(await ana('PUT', `/api/programs/${view.id}`, { ...view, plannedWorkouts: days }));
+      expect(weights(saved)).toEqual([80_000, 80_000, 80_000]);
     });
   });
 
@@ -842,6 +848,15 @@ describe('what finishing a workout uses', () => {
     expect(after.version).toBe(view.version + 1);
     expect(after.plannedWorkouts[0].blocks[0]).toMatchObject(state);
     expect(after.plannedWorkouts[1].blocks).toMatchObject([state, { ...bench(), missCount: 0 }]);
+    expect(await read(ana, other.id)).toEqual(other);
+  });
+
+  it('raises the version of one program and changes nothing else', async () => {
+    const { db, ana } = await setUp();
+    const view = await create(ana, abc());
+    const other = await create(ana, abc());
+    await db.transaction((tx) => raiseVersion(tx, view.id));
+    expect(await read(ana, view.id)).toEqual({ ...view, version: view.version + 1 });
     expect(await read(ana, other.id)).toEqual(other);
   });
 

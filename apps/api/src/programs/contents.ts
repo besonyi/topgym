@@ -76,14 +76,14 @@ function shareTargets(blocks: PlacedBlock[], before: Map<string, TargetRow>): Sh
 }
 
 /**
- * The weight of a target. On a kept one, the first block with another weight than the stored one
- * changes it by hand; no weight on a block means nothing, unless all that had the target lost it.
+ * The weight of a target. A new one starts with the first weight given. On a kept one only the
+ * blocks that already had it count: the first with another weight than the stored one changes it by
+ * hand, and it is cleared when none of them has a weight. Blocks that join take over its weight.
  */
 function weightOf({ kept, keepers, blocks }: SharedTarget): number | null {
-  const stored = kept ? kept.values.weightG : null;
-  const given = blocks.map((block) => block.values.weightG).find((weightG) => weightG !== null && weightG !== stored);
-  if (given !== undefined) return given;
-  return keepers.every((block) => block.values.weightG === null) ? null : stored;
+  const given = (kept ? keepers : blocks).flatMap((block) => block.values.weightG ?? []);
+  if (!kept || given.length === 0) return given[0] ?? null;
+  return given.find((weightG) => weightG !== kept.values.weightG) ?? kept.values.weightG;
 }
 
 function targetRow(programId: string, target: SharedTarget): TargetRow {

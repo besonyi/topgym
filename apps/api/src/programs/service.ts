@@ -77,6 +77,14 @@ async function setProgram(tx: Tx, id: string, values: Partial<typeof programs.$i
     .where(eq(programs.id, id));
 }
 
+/**
+ * For a change to a program's contents made elsewhere, so that an editor opened before cannot undo
+ * it. The caller must already hold the program's lock and have checked whose it is.
+ */
+export async function raiseVersion(tx: Tx, programId: string): Promise<void> {
+  await setProgram(tx, programId, {});
+}
+
 export function createProgram(db: Db, personId: string, input: ProgramInput): Promise<ProgramView> {
   return db.transaction(async (tx) => {
     const { name, weeks } = input;
@@ -217,5 +225,5 @@ export async function writeTargetState(tx: Tx, targetId: string, state: TargetSt
     .where(eq(targets.id, targetId))
     .returning({ programId: targets.programId });
   if (!written) throw new Error(`There is no target ${targetId}`);
-  await setProgram(tx, written.programId, {});
+  await raiseVersion(tx, written.programId);
 }
