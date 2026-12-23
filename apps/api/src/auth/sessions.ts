@@ -27,7 +27,10 @@ interface SignInDeps {
 const expiryFrom = (now: Date, days: number) => new Date(now.getTime() + days * DAY_MS);
 
 /** Starts a sign-in and returns the token for the cookie. */
-export async function createSignIn({ db, clock, signInDays }: SignInDeps, personId: string): Promise<string> {
+export async function createSignIn(
+  { db, clock, signInDays }: Omit<SignInDeps, 'db'> & { db: Pick<Db, 'insert'> },
+  personId: string,
+): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await db.insert(signIns).values({
     tokenHash: hashToken(token),

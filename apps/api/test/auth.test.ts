@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import type { FastifyInstance } from 'fastify';
+import { eq, sql } from 'drizzle-orm';
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { people, signIns } from '../src/db/schema';
+import { hashPassword } from '../src/auth/passwords';
 import { requireAdmin, requirePerson } from '../src/http/auth';
 import {
   COOKIE,
@@ -13,6 +14,7 @@ import {
   postSignIn,
   signIn,
   testConfig,
+  type Caller,
 } from './helpers';
 
 const MINUTE = 60;
@@ -30,6 +32,29 @@ async function tokenFor(app: FastifyInstance, username: string, password = TEST_
   const response = await postSignIn(app, username, password);
   expect(response.statusCode).toBe(200);
   return cookieOf(response)!.value;
+}
+
+/**
+ * Sends a request while another transaction has changed the person's password and not yet
+ * committed, then commits. The request has read the old hash by then. It commits only once the
+ * request is waiting for that row, or has answered without waiting, so nothing depends on timing.
+ */
+async function duringPasswordChange(app: FastifyInstance, send: () => Promise<LightMyRequestResponse>) {
+  const { db } = app.deps;
+  let answered = false;
+  let response!: Promise<LightMyRequestResponse>;
+  await db.transaction(async (tx) => {
+    await tx.update(people).set({ passwordHash: await hashPassword(NEXT_PASSWORD) });
+    response = send().finally(() => (answered = true));
+    while (!answered) {
+      const [{ waiting }] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if (waiting > 0) break;
+    }
+  });
+  return response;
 }
 
 describe('health', () => {
@@ -282,6 +307,88 @@ describe('changing the password', () => {
       expect(response.json()).toEqual({ error: 'validation' });
     }
     expect((await postSignIn(app, 'ana')).statusCode).toBe(200);
+  });
+});
+
+describe('a password change at the same moment', () => {
+  it('leaves no sign-in behind for the old password', async () => {
+    const { app, db } = await createTestApp();
+    await createPerson(app, 'ana');
+    const response = await duringPasswordChange(app, () => postSignIn(app, 'ana'));
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ error: 'wrong_credentials' });
+    expect(response.cookies).toEqual([]);
+    expect(await db.select().from(signIns)).toEqual([]);
+  });
+
+  it('refuses a second change that was checked against the old password', async () => {
+    const { app } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    const response = await duringPasswordChange(app, () =>
+      ana('POST', '/api/me/password', { current: TEST_PASSWORD, next: 'a third long password' }),
+    );
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toEqual({ error: 'wrong_credentials' });
+    expect((await ana('GET', '/api/me')).statusCode).toBe(200);
+    expect((await postSignIn(app, 'ana', NEXT_PASSWORD)).statusCode).toBe(200);
+    expect((await postSignIn(app, 'ana', 'a third long password')).statusCode).toBe(401);
+  });
+});
+
+describe('guessing the current password', () => {
+  const guess = (who: Caller, current = 'not the password') =>
+    who('POST', '/api/me/password', { current, next: NEXT_PASSWORD });
+
+  it('stops after five failures in 15 minutes, for that person only', async () => {
+    const { app, clock } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    const bob = await signIn(app, 'bob');
+    for (let i = 0; i < 5; i++) expect((await guess(ana)).statusCode).toBe(403);
+    clock.advance(5 * MINUTE);
+
+    const sixth = await guess(ana, TEST_PASSWORD);
+    expect(sixth.statusCode).toBe(429);
+    expect(sixth.json()).toEqual({ error: 'rate_limited', retryAfterSeconds: 10 * MINUTE });
+    expect((await guess(bob, TEST_PASSWORD)).statusCode).toBe(204);
+
+    clock.advance(10 * MINUTE);
+    expect((await guess(ana, TEST_PASSWORD)).statusCode).toBe(204);
+  });
+
+  it('forgets the failures after a successful change', async () => {
+    const { app } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    for (let i = 0; i < 4; i++) expect((await guess(ana)).statusCode).toBe(403);
+    expect((await guess(ana, TEST_PASSWORD)).statusCode).toBe(204);
+    for (let i = 0; i < 5; i++) expect((await guess(ana)).statusCode).toBe(403);
+    expect((await guess(ana)).statusCode).toBe(429);
+  });
+
+  it('is not blocked by failed sign-ins for the same username', async () => {
+    const { app } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    for (let i = 0; i < 5; i++) await postSignIn(app, 'ana', 'not the password');
+    expect((await postSignIn(app, 'ana')).statusCode).toBe(429);
+    expect((await guess(ana, TEST_PASSWORD)).statusCode).toBe(204);
+  });
+});
+
+describe('a password typed with accented letters', () => {
+  const composed = '\u0103'; // ă as one code point
+  const decomposed = 'a\u0306'; // the same letter as two
+
+  it('works in either form, and its length is that of the composed one', async () => {
+    const { app } = await createTestApp();
+    const ana = await signIn(app, 'ana');
+    const change = (current: string, next: string) => ana('POST', '/api/me/password', { current, next });
+
+    expect((await change(TEST_PASSWORD, decomposed.repeat(9))).statusCode).toBe(400);
+    expect((await change(TEST_PASSWORD, decomposed.repeat(201))).statusCode).toBe(400);
+    expect((await change(TEST_PASSWORD, decomposed.repeat(200))).statusCode).toBe(204);
+    expect((await postSignIn(app, 'ana', composed.repeat(200))).statusCode).toBe(200);
+    expect((await postSignIn(app, 'ana', decomposed.repeat(200))).statusCode).toBe(200);
+    // The same password in its other form is not a new one.
+    expect((await change(decomposed.repeat(200), composed.repeat(200))).statusCode).toBe(400);
   });
 });
 

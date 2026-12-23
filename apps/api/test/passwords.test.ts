@@ -28,4 +28,12 @@ describe('passwords', () => {
     expect(await verifyPassword('password', 'password')).toBe(false);
     expect(await verifyPassword('password', '')).toBe(false);
   });
+
+  it('treats the composed and the decomposed form of a password as the same', async () => {
+    const composed = 'parol\u0103 \u0219i \u00een\u0103'.normalize('NFC');
+    const decomposed = composed.normalize('NFD');
+    expect(decomposed).not.toBe(composed);
+    expect(await verifyPassword(decomposed, await hashPassword(composed))).toBe(true);
+    expect(await verifyPassword(composed, await hashPassword(decomposed))).toBe(true);
+  });
 });

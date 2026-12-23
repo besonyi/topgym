@@ -6,6 +6,9 @@ const HASH_BYTES = 32;
 
 const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
 
+/** "ș" and "ă" can arrive composed or decomposed, depending on the keyboard; both are one password. */
+const normalise = (plain: string) => plain.normalize('NFKC');
+
 const argon2id = (params: Omit<Argon2Parameters, 'message'>, plain: string) =>
   new Promise<Buffer>((resolve, reject) => {
     argon2('argon2id', { ...params, message: plain }, (error, key) => (error ? reject(error) : resolve(key)));
@@ -16,7 +19,7 @@ const encode = (bytes: Buffer) => bytes.toString('base64').replace(/=+$/, '');
 
 export async function hashPassword(plain: string): Promise<string> {
   const salt = randomBytes(SALT_BYTES);
-  const hash = await argon2id({ ...PARAMS, nonce: salt, tagLength: HASH_BYTES }, plain);
+  const hash = await argon2id({ ...PARAMS, nonce: salt, tagLength: HASH_BYTES }, normalise(plain));
   const { memory, passes, parallelism } = PARAMS;
   return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${encode(salt)}$${encode(hash)}`;
 }
@@ -35,7 +38,7 @@ export async function verifyPassword(plain: string, phc: string): Promise<boolea
       nonce: Buffer.from(salt, 'base64'),
       tagLength: expected.length,
     },
-    plain,
+    normalise(plain),
   );
   return timingSafeEqual(actual, expected);
 }
