@@ -38,3 +38,51 @@
     background: var(--raised-pressed);
   }
 }
+
+.box input::placeholder {
+  color: var(--edge);
+  opacity: 1;
+}
+
+/* The label stands above its number in the same box. */
+.large {
+  /* As high as a small phone allows, and no higher than a thumb needs on a large one. */
+  --height: clamp(4.5rem, 25dvh - 4.5rem, 8.75rem);
+  --label: 1.625rem;
+}
+
+.large label {
+  z-index: 1;
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: center;
+  padding-top: var(--space-2);
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+  line-height: 1.2;
+}
+
+.large .box {
+  grid-area: 1 / 1;
+  height: var(--height);
+}
+
+.large .box input {
+  padding-top: calc(var(--label) - 0.25rem);
+  font-size: min(calc(var(--height) - var(--label) - 0.5rem), 19vw);
+  font-weight: var(--weight-heavy);
+  line-height: 1;
+}
+
+.large .box input[data-long] {
+  font-size: min(calc((var(--height) - var(--label)) * 0.7), 13vw);
+}
+
+.large .box button {
+  width: clamp(var(--tap-workout), 19vw, 5rem);
+}
+
+.large .box svg {
+  width: 2rem;
+  height: 2rem;
+}

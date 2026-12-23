@@ -29,6 +29,11 @@
   clip-path: inset(0 -100vmax);
 }
 
+/* A mark in front, in the margin of the screen. */
+.row[aria-current] {
+  box-shadow: calc(-1 * var(--space-3)) 0 0 0 var(--floor), calc(-1 * var(--space-3) - 4px) 0 0 0 var(--text);
+}
+
 .text {
   display: grid;
   min-width: 0;

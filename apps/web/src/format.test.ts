@@ -1,4 +1,4 @@
-import { formatTarget, formatWeight } from './format';
+import { formatClock, formatGoal, formatSet, formatTarget, formatWeight } from './format';
 import { exercise, reps } from './test/fixtures';
 
 const bench = exercise('barbell-bench-press', 'Barbell Bench Press');
@@ -42,4 +42,37 @@ describe('formatTarget', () => {
     expect(formatTarget(reps(3, 8, 12, 5_000), pullUp).weight).toBe('+5 kg');
     expect(formatTarget(reps(3, 8, 12, 20_000), assisted).weight).toBe('−20 kg');
   });
+});
+
+describe('formatGoal', () => {
+  it('writes what each set should be', () => {
+    expect(formatGoal(reps(3, 8, 12, 62_500), bench)).toBe('62.5 kg × 8–12');
+    expect(formatGoal(reps(5, 5, 5, null), bench)).toBe('5 reps');
+    expect(formatGoal(reps(3, 6, 10, null), pullUp)).toBe('6–10 reps');
+    expect(formatGoal({ kind: 'hold', sets: 3, seconds: 45, weightG: 10_000 }, pullUp)).toBe('+10 kg × 45 s');
+  });
+});
+
+describe('formatSet', () => {
+  const set = (more: object) => ({ reps: null, seconds: null, weightG: null, ...more });
+
+  it('writes what was done', () => {
+    expect(formatSet(set({ reps: 9, weightG: 62_500 }), bench)).toBe('62.5 kg × 9');
+    expect(formatSet(set({ reps: 9, weightG: 0 }), bench)).toBe('0 kg × 9');
+    expect(formatSet(set({ reps: 1 }), pullUp)).toBe('1 rep');
+    expect(formatSet(set({ reps: 8, weightG: 20_000 }), assisted)).toBe('−20 kg × 8');
+    expect(formatSet(set({ seconds: 45 }), pullUp)).toBe('45 s');
+  });
+
+  it('leaves out the kg where there is little room', () => {
+    expect(formatSet(set({ reps: 9, weightG: 5_000 }), pullUp, { short: true })).toBe('+5 × 9');
+  });
+});
+
+describe('formatClock', () => {
+  it.each([
+    [0, '0:00'],
+    [65, '1:05'],
+    [600, '10:00'],
+  ])('writes %i s as %s', (seconds, text) => expect(formatClock(seconds)).toBe(text));
 });

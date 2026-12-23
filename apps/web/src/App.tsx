@@ -15,6 +15,7 @@ import { ProgramList } from './features/programs/ProgramList';
 import { ProgramScreen } from './features/programs/ProgramScreen';
 import { ChangePassword } from './features/settings/ChangePassword';
 import { Settings } from './features/settings/Settings';
+import { RestProvider } from './features/workout/RestProvider';
 import { WorkoutScreen } from './features/workout/WorkoutScreen';
 import { Crashed, NotFound } from './features/Problems';
 import { UnsavedWorkProvider } from './unsavedWork';
@@ -38,6 +39,15 @@ function WithTabs() {
   );
 }
 
+/** The rest between two sets goes on while someone looks at another screen. */
+function Rested() {
+  return (
+    <RestProvider>
+      <Outlet />
+    </RestProvider>
+  );
+}
+
 export const routes: RouteObject[] = [
   {
     element: <Shell />,
@@ -47,28 +57,33 @@ export const routes: RouteObject[] = [
         element: <Gate />,
         children: [
           {
-            element: <WithTabs />,
+            element: <Rested />,
             children: [
-              { path: '/', element: <Home /> },
-              { path: '/programs', element: <ProgramList /> },
-              // Also /programs/new, the editor with a new program.
-              { path: '/programs/:id', element: <ProgramScreen /> },
               {
-                path: '/exercises',
-                element: <ExerciseArea />,
+                element: <WithTabs />,
                 children: [
-                  { index: true, element: <ExerciseList /> },
-                  { path: ':id', element: <ExerciseScreen /> },
+                  { path: '/', element: <Home /> },
+                  { path: '/programs', element: <ProgramList /> },
+                  // Also /programs/new, the editor with a new program.
+                  { path: '/programs/:id', element: <ProgramScreen /> },
+                  {
+                    path: '/exercises',
+                    element: <ExerciseArea />,
+                    children: [
+                      { index: true, element: <ExerciseList /> },
+                      { path: ':id', element: <ExerciseScreen /> },
+                    ],
+                  },
+                  { path: '/history/:id', element: <PastWorkout /> },
+                  { path: '/settings', element: <Settings /> },
+                  { path: '/settings/password', element: <ChangePassword /> },
+                  { path: '/people', element: <People /> },
+                  { path: '*', element: <NotFound /> },
                 ],
               },
-              { path: '/history/:id', element: <PastWorkout /> },
-              { path: '/settings', element: <Settings /> },
-              { path: '/settings/password', element: <ChangePassword /> },
-              { path: '/people', element: <People /> },
-              { path: '*', element: <NotFound /> },
+              { path: '/workout', element: <WorkoutScreen /> },
             ],
           },
-          { path: '/workout', element: <WorkoutScreen /> },
         ],
       },
     ],

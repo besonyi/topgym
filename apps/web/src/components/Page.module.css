@@ -26,6 +26,15 @@
     calc(var(--gutter) + var(--safe-left));
 }
 
+.dense {
+  --tap: var(--tap-workout);
+}
+
+.dense .page {
+  gap: clamp(var(--space-2), 1.9dvh, var(--space-4));
+  padding-block: calc(var(--space-1) + var(--safe-top)) var(--space-2);
+}
+
 .title {
   font-size: var(--size-title);
 }
@@ -60,6 +69,17 @@
     calc(var(--space-3) + var(--floor-safe-bottom, var(--safe-bottom)))
     max(var(--gutter) + var(--safe-left), 50% - 17rem + var(--gutter));
   background: var(--floor);
+}
+
+.dense .floor {
+  padding-top: var(--space-3);
+}
+
+/* A keyboard leaves room for the field, or for what lies over it. */
+@media (max-height: 24rem) {
+  .dense .floor {
+    position: static;
+  }
 }
 
 /* A form is filled in from the top; staying in place, it would cover all else above a keyboard. */

@@ -1,0 +1,51 @@
+.goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  /* As high as with both lines, so that the fields stay under the thumb from set to set. */
+  min-height: 2.75rem;
+}
+
+.number {
+  font-size: var(--size-heading);
+  font-stretch: var(--narrow);
+  font-weight: var(--weight-heavy);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  word-spacing: 0.12em;
+}
+
+.goal dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: var(--space-3);
+  margin: 0;
+}
+
+.goal dl > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.goal dt {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.goal dd {
+  margin: 0;
+  font-size: 1.1875rem;
+  line-height: 1.15;
+  text-align: right;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(var(--space-2), 1.9dvh, var(--space-4));
+}

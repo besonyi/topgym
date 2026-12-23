@@ -100,7 +100,7 @@ button {
 }
 
 /* The title gets the focus on a new screen, for screen readers; it is no control to be marked. */
-h1:focus {
+:is(h1, h2):focus {
   outline: none;
 }
 
@@ -111,6 +111,12 @@ h1:focus {
   font-variant-numeric: tabular-nums;
   word-spacing: 0.08em;
   font-weight: var(--weight-strong);
+}
+
+/* What matters less than the text around it. */
+.quiet {
+  color: var(--text-quiet);
+  font-size: var(--size-small);
 }
 
 .visually-hidden {

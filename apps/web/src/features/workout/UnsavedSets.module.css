@@ -1,0 +1,65 @@
+.unsaved {
+  padding: var(--space-2) 0 var(--space-2) var(--space-3);
+  /* What is wrong has bright text and a bright edge; the accent is for the next set. */
+  border-left: 4px solid var(--text);
+}
+
+.unsaved,
+.unsaved ul,
+.stray {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.entry > button:last-child {
+  flex: none;
+  width: auto;
+}
+
+.text {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.text svg {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.count {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--tap-workout);
+  line-height: 1.3;
+}
+
+.count svg {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.text span {
+  display: block;
+  color: var(--text-quiet);
+  font-size: var(--size-small);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}

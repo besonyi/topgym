@@ -42,4 +42,5 @@ export const MoreIcon = line('m5 9 7 7 7-7');
 export const MinusIcon = line('M5 12h14');
 export const PlusIcon = line('M5 12h14M12 5v14');
 export const UpIcon = line('m5 15 7-7 7 7');
+export const DotsIcon = icon(<path d="M4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4z" />);
 export const HandleIcon = line('M4 8h16M4 16h16');

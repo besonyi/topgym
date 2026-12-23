@@ -1,0 +1,73 @@
+.rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.rest p {
+  flex: 1;
+  font-size: clamp(2.25rem, 6.5dvh, 3.5rem);
+  font-weight: var(--weight-heavy);
+  line-height: 1;
+}
+
+.rest button {
+  min-width: var(--tap-workout);
+  min-height: var(--tap-workout);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-weight: var(--weight-strong);
+  text-align: center;
+}
+
+.rest button:active {
+  background: var(--raised-pressed);
+}
+
+/* The band turns bright: to be seen from the next bench. */
+.over {
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.over p {
+  font-size: var(--size-heading);
+  font-stretch: var(--narrow);
+  word-spacing: 0.12em;
+}
+
+.over button {
+  background: none;
+}
+
+.over button:active {
+  background: none;
+  text-decoration: underline;
+}
+
+.over button:focus-visible {
+  outline-color: var(--bg);
+  outline-offset: -4px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rest:not(.over) button:hover {
+    background: var(--raised-pressed);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .over {
+    animation: over 500ms var(--ease-out) 2;
+  }
+
+  @keyframes over {
+    from {
+      background: var(--floor);
+      color: var(--text);
+    }
+  }
+}

@@ -1,0 +1,19 @@
+.toggle {
+  min-height: var(--tap-workout);
+  padding-inline: var(--space-3);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  font-weight: var(--weight-strong);
+  line-height: 1.2;
+}
+
+.toggle:active {
+  background: var(--raised-pressed);
+}
+
+/* Turned over, and as wide as before, so that the main button stays where it is. */
+.toggle[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}

@@ -4,7 +4,9 @@ import type {
   PlannedBlockView,
   PlannedWorkoutView,
   ProgramView,
+  SetView,
   TargetValues,
+  WorkoutBlockView,
   WorkoutView,
 } from '@topgym/shared';
 
@@ -107,5 +109,32 @@ export const workout = (more: Partial<WorkoutView> = {}): WorkoutView => ({
   startedAt: '2026-12-23T17:05:00.000Z',
   finishedAt: null,
   blocks: [],
+  ...more,
+});
+
+/** A working set of so many reps with so many grams. */
+export const doneSet = (id: string, reps: number, weightG: number | null, more: Partial<SetView> = {}): SetView => ({
+  id,
+  position: 0,
+  reps,
+  seconds: null,
+  weightG,
+  warmUp: false,
+  loggedAt: '2026-12-23T17:10:00.000Z',
+  ...more,
+});
+
+export const workoutBlock = (
+  exerciseId: string,
+  target: TargetValues | null,
+  more: Partial<WorkoutBlockView> = {},
+): WorkoutBlockView => ({
+  id: `today-${exerciseId}`,
+  exerciseId,
+  restSeconds: 90,
+  swapped: false,
+  target,
+  sets: [],
+  lastSets: [],
   ...more,
 });

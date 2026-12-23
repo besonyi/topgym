@@ -7,10 +7,12 @@ type RowProps = {
   title: ReactNode;
   /** A second, quieter line. */
   detail?: ReactNode;
+  /** The one of the list that is open already. */
+  isCurrent?: boolean;
 } & ({ to: string; onClick?: never } | { to?: never; onClick: () => void });
 
 /** One entry of a list that opens something: a screen with `to`, a sheet with `onClick`. */
-export function Row({ title, detail, to, onClick }: RowProps) {
+export function Row({ title, detail, isCurrent, to, onClick }: RowProps) {
   const content = (
     <>
       <span className={styles.text}>
@@ -23,11 +25,11 @@ export function Row({ title, detail, to, onClick }: RowProps) {
   return (
     <li>
       {to === undefined ? (
-        <button type="button" className={styles.row} onClick={onClick}>
+        <button type="button" className={styles.row} aria-current={isCurrent || undefined} onClick={onClick}>
           {content}
         </button>
       ) : (
-        <Link to={to} className={styles.row}>
+        <Link to={to} className={styles.row} aria-current={isCurrent || undefined}>
           {content}
         </Link>
       )}

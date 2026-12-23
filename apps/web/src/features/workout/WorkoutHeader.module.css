@@ -1,0 +1,33 @@
+.header {
+  display: flex;
+  justify-content: space-between;
+}
+
+.header > * {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--tap-workout);
+  min-height: var(--tap-workout);
+  color: var(--text-quiet);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.header a {
+  gap: var(--space-1);
+  margin-left: -0.4375rem;
+  padding-right: var(--space-4);
+}
+
+.header button {
+  padding-left: var(--space-4);
+}
+
+.header > *:active {
+  color: var(--text);
+}

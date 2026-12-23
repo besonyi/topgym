@@ -22,7 +22,17 @@ export const NO_CONTENT = Symbol('no content');
 
 /** What to answer: a failure, one of the symbols, or the body of a 200; or a function giving one. */
 type Answer = unknown;
-type Routes = Record<string, Answer | ((body: unknown) => Answer)>;
+type Routes = Record<string, Answer | ((body: unknown, route: string) => Answer)>;
+
+/** The key a request is answered by: its own, or one with a `*` for one part of the path. */
+const keyOf = (routes: Routes, route: string): string | undefined => {
+  if (route in routes) return route;
+  const parts = route.split('/');
+  return Object.keys(routes).find((key) => {
+    const asked = key.split('/');
+    return key.includes('*') && asked.length === parts.length && asked.every((part, at) => part === '*' || part === parts[at]);
+  });
+};
 
 export interface FakeApi {
   /** Every request so far, like `POST /api/auth/sign-in`, with its body. */
@@ -42,7 +52,7 @@ export function lateAnswer() {
   return { route: () => promise, arrive: (answer: unknown) => act(async () => resolve(answer)) };
 }
 
-/** Replaces `fetch`. Routes are written `GET /api/me`; one that is not given fails the request loudly. */
+/** Replaces `fetch`. Routes are written `GET /api/me`, or `GET /api/programs/*` for any id; one that is not given fails the request loudly. */
 export function fakeApi(initial: Routes): FakeApi {
   const routes: Routes = { ...initial };
   const calls: FakeApi['calls'] = [];
@@ -51,12 +61,13 @@ export function fakeApi(initial: Routes): FakeApi {
     const route = `${init.method ?? 'GET'} ${path}`;
     const body: unknown = init.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ route, body });
-    if (!(route in routes)) {
+    const key = keyOf(routes, route);
+    if (key === undefined) {
       console.error(`The test gives no answer for ${route}`);
       return new Response('', { status: 500 });
     }
-    const given = routes[route];
-    const answer: unknown = await (typeof given === 'function' ? given(body) : given);
+    const given = routes[key];
+    const answer: unknown = await (typeof given === 'function' ? given(body, route) : given);
     if (answer === OFFLINE) throw new TypeError('Failed to fetch');
     if (answer === NO_CONTENT) return new Response(null, { status: 204 });
     if (answer instanceof Failure) return Response.json(answer.body, { status: answer.status });

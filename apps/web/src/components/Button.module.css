@@ -46,6 +46,11 @@
   color: var(--text);
 }
 
+.button:disabled {
+  color: var(--edge);
+  cursor: default;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .primary:hover {
     background: var(--accent-pressed);

@@ -1,0 +1,17 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { WorkoutView } from '@topgym/shared';
+import { queryKeys } from '../../api';
+
+/** Shows a workout as the API just answered with it; an answer still on its way is older. */
+export function storeWorkout(client: QueryClient, workout: WorkoutView): void {
+  void client.cancelQueries({ queryKey: queryKeys.currentWorkout });
+  if (!workout.finishedAt) {
+    client.setQueryData(queryKeys.currentWorkout, workout);
+    return;
+  }
+  // Finished on another phone. A set that was saved since is a correction, which can change targets.
+  client.setQueryData(queryKeys.workout(workout.id), workout);
+  client.setQueryData(queryKeys.currentWorkout, null);
+  void client.invalidateQueries({ queryKey: queryKeys.workouts });
+  void client.invalidateQueries({ queryKey: queryKeys.programs });
+}

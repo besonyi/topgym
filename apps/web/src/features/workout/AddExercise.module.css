@@ -1,0 +1,13 @@
+/* In sight wherever in the list the exercise was tapped. */
+.problem {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-3);
+  background: var(--floor);
+}
+
+.picker[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0s 300ms;
+}
