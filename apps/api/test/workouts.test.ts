@@ -1,21 +1,27 @@
 import { randomUUID } from 'node:crypto';
-import type { PlannedBlockInput, ProgramInput, ProgramView, SetInput, WorkoutView } from '@topgym/shared';
+import type { ProgramView, SetInput, WorkoutView } from '@topgym/shared';
 import { eq, sql } from 'drizzle-orm';
-import type { LightMyRequestResponse } from 'fastify';
 import type { Db } from '../src/db/client';
-import {
-  plannedBlocks,
-  plannedWorkouts,
-  programs,
-  targets,
-  workoutBlocks,
-  workouts,
-  workoutSets,
-} from '../src/db/schema';
-import { seedExercises } from '../src/exercises/seed';
+import { plannedBlocks, plannedWorkouts, programs, targets, workoutBlocks, workouts, workoutSets } from '../src/db/schema';
 import { lockProgram, writeTargetState } from '../src/programs/service';
 import { answer, bench, block, hold, program, reps, squat, VALIDATION } from './builders';
-import { createTestApp, signIn, type Caller } from './helpers';
+import { signIn, type Caller } from './helpers';
+import {
+  activate,
+  add,
+  aSet,
+  current,
+  everything,
+  log,
+  ok,
+  programRows,
+  put,
+  readProgram,
+  setUp,
+  start,
+  startWith,
+  swap,
+} from './training';
 
 const NOT_FOUND = [404, { error: 'not_found' }];
 const FINISHED = [409, { error: 'workout_finished' }];
@@ -24,69 +30,9 @@ const EXERCISE_CHANGED = [409, { error: 'exercise_changed' }];
 
 const pushUp = () => block('push-up', reps(3, 10, 10));
 
-async function setUp() {
-  const { app, db, clock } = await createTestApp();
-  await seedExercises(db);
-  return { app, db, clock, ana: await signIn(app, 'ana') };
-}
-
-function ok<T>(response: LightMyRequestResponse): T {
-  expect(response.statusCode, response.body).toBe(200);
-  return response.json();
-}
-
-const readProgram = async (call: Caller, id: string) => ok<ProgramView>(await call('GET', `/api/programs/${id}`));
-async function activate(call: Caller, input: ProgramInput): Promise<ProgramView> {
-  const { id } = ok<ProgramView>(await call('POST', '/api/programs', input));
-  return ok(await call('POST', `/api/programs/${id}/activate`));
-}
-
-const start = async (call: Caller, programId?: string) =>
-  ok<WorkoutView>(await call('POST', '/api/workouts', { programId }));
-const current = async (call: Caller) => ok<WorkoutView | null>(await call('GET', '/api/workouts/current'));
-/** Starts a workout of a new program with these blocks. */
-async function startWith(call: Caller, ...blocks: PlannedBlockInput[]) {
-  const view = await activate(call, program([blocks]));
-  return { program: view, workout: await start(call, view.id) };
-}
-
-/** A set of squats, unless changed. */
-const aSet = (blockId: string, more: Partial<SetInput> = {}): SetInput => ({
-  blockId,
-  exerciseId: 'barbell-squat',
-  position: 0,
-  reps: 5,
-  seconds: null,
-  weightG: 60_000,
-  warmUp: false,
-  ...more,
-});
-const put = (call: Caller, workoutId: string, setId: string, body: object) =>
-  call('PUT', `/api/workouts/${workoutId}/sets/${setId}`, body);
-const log = async (call: Caller, workoutId: string, body: SetInput) =>
-  ok<WorkoutView>(await put(call, workoutId, randomUUID(), body));
-
-const add = (call: Caller, workoutId: string, exerciseId: string, position = 0, id: string = randomUUID()) =>
-  call('POST', `/api/workouts/${workoutId}/blocks`, { id, exerciseId, position });
-const swap = (call: Caller, workout: WorkoutView, index: number, exerciseId: string, permanent = false) =>
-  call('POST', `/api/workouts/${workout.id}/blocks/${workout.blocks[index].id}/swap`, { exerciseId, permanent });
-
 /** Finishes a workout without any of what finishing it does to a program. */
 const finish = (db: Db, id: string, at: Date) =>
   db.update(workouts).set({ finishedAt: at }).where(eq(workouts.id, id));
-
-const programRows = async (db: Db) => [
-  await db.select().from(programs).orderBy(programs.id),
-  await db.select().from(plannedWorkouts).orderBy(plannedWorkouts.id),
-  await db.select().from(plannedBlocks).orderBy(plannedBlocks.id),
-  await db.select().from(targets).orderBy(targets.id),
-];
-const everything = async (db: Db) => [
-  ...(await programRows(db)),
-  await db.select().from(workouts).orderBy(workouts.id),
-  await db.select().from(workoutBlocks).orderBy(workoutBlocks.id),
-  await db.select().from(workoutSets).orderBy(workoutSets.id),
-];
 
 const exerciseIds = (workout: WorkoutView) => workout.blocks.map((one) => one.exerciseId);
 
@@ -239,6 +185,8 @@ describe("another person's workout", () => {
       ['POST', `${url}/blocks/${blockId}/swap`, { exerciseId: 'push-up', permanent: false }],
       ['POST', `${url}/blocks/${blockId}/swap`, { exerciseId: 'barbell-bench-press', permanent: true }],
       ['DELETE', url],
+      ['POST', `${url}/finish`],
+      ['GET', url],
     ] as const;
     for (const [method, path, payload] of calls) {
       expect(answer(await bob(method, path, payload)), `${method} ${path}`).toEqual(NOT_FOUND);
@@ -999,6 +947,19 @@ describe('last time', () => {
     expect(lastReps((await startWith(all.ana, squat())).workout)).toEqual([[1, 2]]);
   });
 
+  it('has the sets of two blocks one block after the other', async () => {
+    const { db, clock, ana } = await setUp();
+    const { id } = await start(ana);
+    ok(await add(ana, id, 'barbell-squat', 0));
+    const { blocks } = ok<WorkoutView>(await add(ana, id, 'barbell-squat', 1));
+    await log(ana, id, aSet(blocks[1].id, { reps: 3, position: 0 }));
+    clock.advance(1);
+    await log(ana, id, aSet(blocks[0].id, { reps: 2, position: 1 }));
+    await log(ana, id, aSet(blocks[0].id, { reps: 1, position: 0 }));
+    await finish(db, id, clock.now());
+    expect(lastReps((await startWith(ana, squat())).workout)).toEqual([[1, 2, 3]]);
+  });
+
   it('ignores the workout in progress and other people', async () => {
     const all = await setUp();
     const bob = await signIn(all.app, 'bob');
@@ -1026,26 +987,22 @@ describe('discarding a workout', () => {
 
     expect([response.statusCode, response.body]).toEqual([204, '']);
     expect(await current(ana)).toBeNull();
-    expect(await everything(db)).toEqual([...before, [], [], []]);
+    expect(await everything(db)).toEqual([...before, [], [], [], []]);
     expect((await start(ana, view.id)).name).toBe('A');
   });
 });
 
 describe('a finished workout', () => {
-  it('cannot be changed or discarded', async () => {
+  it('takes no change to its blocks and cannot be discarded', async () => {
     const { db, clock, ana } = await setUp();
     const { workout } = await startWith(ana, squat(), bench());
     const blockId = workout.blocks[0].id;
-    const setId = randomUUID();
-    ok(await put(ana, workout.id, setId, aSet(blockId)));
+    await log(ana, workout.id, aSet(blockId));
     await finish(db, workout.id, clock.now());
     const before = await everything(db);
 
     const url = `/api/workouts/${workout.id}`;
     const calls = [
-      ['PUT', `${url}/sets/${setId}`, aSet(blockId, { reps: 1 })],
-      ['PUT', `${url}/sets/${randomUUID()}`, aSet(blockId)],
-      ['DELETE', `${url}/sets/${setId}`],
       ['POST', `${url}/blocks`, { id: randomUUID(), exerciseId: 'push-up', position: 0 }],
       ['PATCH', `${url}/blocks/${blockId}`, { position: 1 }],
       ['DELETE', `${url}/blocks/${blockId}`],
@@ -1066,14 +1023,8 @@ describe('changes at the same moment as one to the program', () => {
     const { db, ana } = await setUp();
     const { program: view, workout } = await startWith(ana, squat(), bench());
     const [{ personId }] = await db.select().from(programs);
-    const url = `/api/workouts/${workout.id}`;
-    const changes = [
-      [200, () => put(ana, workout.id, randomUUID(), aSet(workout.blocks[0].id))],
-      [200, () => ana('PATCH', `${url}/blocks/${workout.blocks[0].id}`, { position: 1 })],
-      [200, () => swap(ana, workout, 1, 'push-up', false)],
-      [204, () => ana('DELETE', url)],
-    ] as const;
-    for (const [status, change] of changes) {
+    /** Makes a change to a workout while the program is locked. */
+    async function check(workoutId: string, status: number, change: () => ReturnType<Caller>) {
       const response = await db.transaction(async (tx) => {
         await lockProgram(tx, personId, view.id);
         const [{ pid }] = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
@@ -1083,13 +1034,25 @@ describe('changes at the same moment as one to the program', () => {
           expect(waiting).toHaveLength(1);
         });
         // Fails at once if the change already holds the workout, which could then deadlock.
-        const rows = await tx.select().from(workouts).where(eq(workouts.id, workout.id)).for('update', { noWait: true });
+        const rows = await tx.select().from(workouts).where(eq(workouts.id, workoutId)).for('update', { noWait: true });
         expect(rows).toHaveLength(1);
         // In an object, so that the transaction does not wait for the answer.
         return { sent };
       });
       expect((await response.sent).statusCode).toBe(status);
     }
+
+    const { id, blocks } = workout;
+    const url = `/api/workouts/${id}`;
+    const setId = randomUUID();
+    await check(id, 200, () => put(ana, id, setId, aSet(blocks[0].id)));
+    await check(id, 200, () => ana('PATCH', `${url}/blocks/${blocks[0].id}`, { position: 1 }));
+    await check(id, 200, () => swap(ana, workout, 1, 'push-up', false));
+    await check(id, 200, () => ana('POST', `${url}/finish`));
+    await check(id, 200, () => put(ana, id, setId, aSet(blocks[0].id, { reps: 4 })));
+    await check(id, 200, () => ana('DELETE', `${url}/sets/${setId}`));
+    const next = await start(ana, view.id);
+    await check(next.id, 204, () => ana('DELETE', `/api/workouts/${next.id}`));
     expect(await current(ana)).toBeNull();
   });
 

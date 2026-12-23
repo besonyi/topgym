@@ -6,6 +6,7 @@ import type { Clock } from './clock';
 import type { Config } from './config';
 import type { Db } from './db/client';
 import { registerExerciseRoutes } from './exercises/routes';
+import { registerHistoryRoutes } from './history/routes';
 import { registerCookieRefresh, registerOriginCheck } from './http/auth';
 import { registerErrorHandling } from './http/errors';
 import { registerProgramRoutes } from './programs/routes';
@@ -41,6 +42,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   registerExerciseRoutes(app);
   registerProgramRoutes(app);
   registerWorkoutRoutes(app);
+  registerHistoryRoutes(app);
 
   return app;
 }

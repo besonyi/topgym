@@ -4,14 +4,16 @@ import {
   setInputSchema,
   startWorkoutSchema,
   swapSchema,
+  type FinishSummary,
   type WorkoutView,
 } from '@topgym/shared';
 import type { FastifyInstance } from 'fastify';
 import { requirePerson } from '../http/auth';
 import { idParam } from '../http/params';
+import { finishWorkout } from './finish';
 import { addBlock, discardWorkout, moveBlock, removeBlock, startWorkout, swapExercise } from './service';
 import { deleteSet, putSet } from './sets';
-import { getCurrentWorkout } from './view';
+import { getCurrentWorkout, getWorkout } from './view';
 
 export function registerWorkoutRoutes(app: FastifyInstance): void {
   const { db, clock } = app.deps;
@@ -25,6 +27,16 @@ export function registerWorkoutRoutes(app: FastifyInstance): void {
   app.get('/api/workouts/current', async (request): Promise<WorkoutView | null> => {
     const person = await requirePerson(request);
     return getCurrentWorkout(db, person.id);
+  });
+
+  app.get('/api/workouts/:id', async (request): Promise<WorkoutView> => {
+    const person = await requirePerson(request);
+    return getWorkout(db, person.id, idParam(request.params));
+  });
+
+  app.post('/api/workouts/:id/finish', async (request): Promise<FinishSummary> => {
+    const person = await requirePerson(request);
+    return finishWorkout(db, person.id, idParam(request.params), clock.now());
   });
 
   app.delete('/api/workouts/:id', async (request, reply) => {

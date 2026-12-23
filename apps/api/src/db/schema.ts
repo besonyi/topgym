@@ -1,4 +1,12 @@
-import { LANGUAGES, MEASURES, PROGRAM_STATUSES, SET_RULES, type TargetState, type TargetValues } from '@topgym/shared';
+import {
+  LANGUAGES,
+  MEASURES,
+  OUTCOMES,
+  PROGRAM_STATUSES,
+  SET_RULES,
+  type TargetState,
+  type TargetValues,
+} from '@topgym/shared';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -163,6 +171,8 @@ export const workouts = pgTable(
       .references(() => people.id, { onDelete: 'cascade' }),
     programId: uuid('program_id').references(() => programs.id, { onDelete: 'set null' }),
     plannedWorkoutId: uuid('planned_workout_id').references(() => plannedWorkouts.id, { onDelete: 'set null' }),
+    /** The week its program was in when it started. Null for a one-off workout. */
+    programWeek: integer('program_week'),
     /** Empty for a one-off workout. */
     name: text('name').notNull(),
     startedAt: instant('started_at').notNull(),
@@ -222,6 +232,28 @@ export const workoutSets = pgTable(
   (table) => [index('workout_sets_workout_block_id').on(table.workoutBlockId)],
 );
 
+/**
+ * What a finished workout did to a target, one row per target it could have changed. `before` and
+ * `after` are the whole target, so that a correction can judge the workout again.
+ */
+export const targetChanges = pgTable(
+  'target_changes',
+  {
+    workoutBlockId: uuid('workout_block_id')
+      .primaryKey()
+      .references(() => workoutBlocks.id, { onDelete: 'cascade' }),
+    targetId: uuid('target_id').references(() => targets.id, { onDelete: 'set null' }),
+    outcome: text('outcome', { enum: OUTCOMES }).notNull(),
+    dropped: boolean('dropped').notNull(),
+    before: jsonb('before').$type<TargetState>().notNull(),
+    after: jsonb('after').$type<TargetState>().notNull(),
+  },
+  (table) => [
+    index('target_changes_target_id').on(table.targetId),
+    check('target_changes_outcome_known', sql`${table.outcome} in ('hit', 'hold', 'miss', 'none')`),
+  ],
+);
+
 /** Every table, for emptying the test database. */
 export const allTables = [
   signIns,
@@ -234,4 +266,5 @@ export const allTables = [
   workouts,
   workoutBlocks,
   workoutSets,
+  targetChanges,
 ];

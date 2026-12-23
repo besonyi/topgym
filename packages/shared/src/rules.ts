@@ -21,7 +21,8 @@ export interface SetResult {
   warmUp: boolean;
 }
 
-export type Outcome = 'hit' | 'hold' | 'miss' | 'none';
+export const OUTCOMES = ['hit', 'hold', 'miss', 'none'] as const;
+export type Outcome = (typeof OUTCOMES)[number];
 
 export interface RuleResult {
   outcome: Outcome;

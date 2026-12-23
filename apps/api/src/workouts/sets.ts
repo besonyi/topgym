@@ -1,9 +1,11 @@
 import { MAX_SETS_PER_BLOCK, type SetInput, type WorkoutView } from '@topgym/shared';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Db } from '../db/client';
+import type { Db, Tx } from '../db/client';
 import { exercises, workoutBlocks, workoutSets } from '../db/schema';
 import { AppError } from '../http/errors';
-import { change, findBlock } from './service';
+import { correctResult } from './finish';
+import { findBlock, lockWorkout } from './service';
+import { getWorkout } from './view';
 
 type Exercise = Pick<typeof exercises.$inferSelect, 'measure' | 'takesAddedWeight'>;
 
@@ -23,6 +25,25 @@ function measured({ reps, seconds, weightG }: SetInput, { measure, takesAddedWei
   return { reps, seconds, weightG: weightG === 0 ? null : weightG };
 }
 
+/**
+ * One change to the sets of a person's own workout: a transaction that holds the workout's row.
+ * `apply` gives the block it changed. In a finished workout that is a correction, and the block's
+ * result is judged again.
+ */
+function changeSets(
+  db: Db,
+  personId: string,
+  workoutId: string,
+  apply: (tx: Tx) => Promise<string | undefined>,
+): Promise<WorkoutView> {
+  return db.transaction(async (tx) => {
+    const workout = await lockWorkout(tx, personId, workoutId);
+    const blockId = await apply(tx);
+    if (workout.finishedAt && blockId) await correctResult(tx, workout, blockId);
+    return getWorkout(tx, personId, workoutId);
+  });
+}
+
 /** Creates or changes a set. Its id comes from the phone, so sending it again changes nothing. */
 export function putSet(
   db: Db,
@@ -32,7 +53,7 @@ export function putSet(
   input: SetInput,
   at: Date,
 ): Promise<WorkoutView> {
-  return change(db, personId, workoutId, async (tx) => {
+  return changeSets(db, personId, workoutId, async (tx) => {
     const [held] = await tx
       .select({ blockId: workoutBlocks.id, workoutId: workoutBlocks.workoutId })
       .from(workoutSets)
@@ -46,7 +67,7 @@ export function putSet(
 
     if (held) {
       await tx.update(workoutSets).set(values).where(eq(workoutSets.id, setId));
-      return;
+      return block.id;
     }
     const inBlock = await tx.$count(workoutSets, eq(workoutSets.workoutBlockId, block.id));
     if (inBlock >= MAX_SETS_PER_BLOCK) throw invalid();
@@ -57,13 +78,18 @@ export function putSet(
       .returning({ id: workoutSets.id });
     // Another workout took the id since we looked.
     if (created.length === 0) throw notFound();
+    return block.id;
   });
 }
 
 /** A set that is not in this workout counts as deleted already. */
 export function deleteSet(db: Db, personId: string, workoutId: string, setId: string): Promise<WorkoutView> {
-  return change(db, personId, workoutId, async (tx) => {
+  return changeSets(db, personId, workoutId, async (tx) => {
     const blocks = tx.select({ id: workoutBlocks.id }).from(workoutBlocks).where(eq(workoutBlocks.workoutId, workoutId));
-    await tx.delete(workoutSets).where(and(eq(workoutSets.id, setId), inArray(workoutSets.workoutBlockId, blocks)));
+    const [deleted] = await tx
+      .delete(workoutSets)
+      .where(and(eq(workoutSets.id, setId), inArray(workoutSets.workoutBlockId, blocks)))
+      .returning({ blockId: workoutSets.workoutBlockId });
+    return deleted?.blockId;
   });
 }

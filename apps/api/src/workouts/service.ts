@@ -23,15 +23,15 @@ import { replaceExercise } from '../programs/replaceExercise';
 import { lockProgram } from '../programs/service';
 import { getWorkout } from './view';
 
-type WorkoutRow = typeof workouts.$inferSelect;
+export type WorkoutRow = typeof workouts.$inferSelect;
 type BlockRow = typeof workoutBlocks.$inferSelect;
 type ExerciseRow = typeof exercises.$inferSelect;
 
 const invalid = () => new AppError(400, 'validation');
 const notFound = () => new AppError(404, 'not_found');
 
-/** What a block keeps of the target it was copied from. */
-const snapshotOf = ({ rule, stepG, values, missCount }: TargetState): TargetState => ({
+/** The state of a target alone, as a block copies it and the rules change it. */
+export const snapshotOf = ({ rule, stepG, values, missCount }: TargetState): TargetState => ({
   rule,
   stepG,
   values,
@@ -55,7 +55,14 @@ export function startWorkout(db: Db, personId: string, programId: string | undef
       const plannedWorkoutId = program?.nextPlannedWorkoutId ?? null;
       const [started] = await tx
         .insert(workouts)
-        .values({ personId, programId, plannedWorkoutId, name: await nameOf(tx, plannedWorkoutId), startedAt: at })
+        .values({
+          personId,
+          programId,
+          plannedWorkoutId,
+          programWeek: program?.week,
+          name: await nameOf(tx, plannedWorkoutId),
+          startedAt: at,
+        })
         .onConflictDoNothing()
         .returning({ id: workouts.id });
       // Another one was started at the same moment: look again.
@@ -112,6 +119,7 @@ export async function lockWorkout(tx: Tx, personId: string, id: string): Promise
   return workout;
 }
 
+/** Locks it as `lockWorkout` does; 409 if it is finished. */
 async function lockInProgress(tx: Tx, personId: string, id: string): Promise<WorkoutRow> {
   const workout = await lockWorkout(tx, personId, id);
   if (workout.finishedAt) throw new AppError(409, 'workout_finished');
@@ -119,7 +127,7 @@ async function lockInProgress(tx: Tx, personId: string, id: string): Promise<Wor
 }
 
 /** One change to a person's own workout in progress: a transaction that holds the workout's row. */
-export function change(
+function change(
   db: Db,
   personId: string,
   id: string,

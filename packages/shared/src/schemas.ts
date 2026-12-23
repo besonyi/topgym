@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SetRule, TargetValues } from './rules';
+import type { Outcome, SetRule, TargetValues } from './rules';
 
 export const LANGUAGES = ['en', 'ro'] as const;
 export const languageSchema = z.enum(LANGUAGES);
@@ -108,7 +108,7 @@ const targetValues = (number: (name: TargetNumber) => z.ZodInt) =>
 /** No control characters; PostgreSQL cannot store all of them. */
 const nameSchema = z.string().trim().min(1).max(60).regex(/^\P{Cc}*$/u);
 
-const exerciseIdSchema = z.string().max(100).regex(/^[a-z0-9-]+$/);
+export const exerciseIdSchema = z.string().max(100).regex(/^[a-z0-9-]+$/);
 
 const plannedBlock = (values: ReturnType<typeof targetValues>) =>
   z
@@ -261,7 +261,7 @@ export interface WorkoutBlockView {
   swapped: boolean;
   /** As it was when the workout started; null on a swapped or added block. */
   target: TargetValues | null;
-  /** The working sets of this exercise in the latest finished workout that has any. */
+  /** The working sets of this exercise in the latest workout finished before this one that has any. */
   lastSets: SetView[];
   sets: SetView[];
 }
@@ -274,4 +274,45 @@ export interface WorkoutView {
   startedAt: string;
   finishedAt: string | null;
   blocks: WorkoutBlockView[];
+}
+
+/** What finishing a workout did to the target of one block, or what a correction made of that since. */
+export interface TargetChange {
+  exerciseId: string;
+  /** `none` if there was no result, or the target was changed by hand during the workout. */
+  outcome: Outcome;
+  dropped: boolean;
+  before: TargetValues;
+  after: TargetValues;
+}
+
+/** The answer of finishing a workout, the first time and every time after. */
+export interface FinishSummary {
+  workout: WorkoutView;
+  /** In block order. Swapped and added blocks have none. */
+  changes: TargetChange[];
+}
+
+/** `before` is the `finishedAt` of the last workout already shown. */
+export const workoutListSchema = z.object({
+  before: z.iso.datetime().pipe(z.coerce.date<string>().min(new Date(0))).optional(),
+});
+
+export const WORKOUTS_PER_PAGE = 20;
+
+/** A page of finished workouts, newest first; one that is not full is the last. */
+export interface WorkoutList {
+  workouts: WorkoutView[];
+}
+
+/** The working sets of one exercise in one finished workout; there is always at least one. */
+export interface ExerciseHistoryEntry {
+  workoutId: string;
+  finishedAt: string;
+  sets: SetView[];
+}
+
+export interface ExerciseHistory {
+  /** Newest first. */
+  entries: ExerciseHistoryEntry[];
 }
