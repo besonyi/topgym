@@ -28,7 +28,7 @@ export class ApiError extends Error {
   }
 }
 
-/** There was no answer: no connection, or one too slow to use. */
+/** The API gave no answer: no connection, one too slow to use, or the API is down. */
 export class NetworkError extends Error {
   constructor(cause?: unknown) {
     super('No answer from the API', { cause });
@@ -41,6 +41,9 @@ export const hasCode = (error: unknown, ...codes: ErrorCode[]): boolean =>
 
 /** A gym's Wi-Fi can hold a request forever; after this the person gets to try again. */
 const TIMEOUT_MS = 15_000;
+
+/** What the server in between answers when it got nothing from the API, or the API is stopping. */
+const NO_ANSWER = new Set([502, 503, 504]);
 
 interface ApiOptions {
   /** Give the answer even if the sign-in has ended since. Only for one that cannot be had again. */
@@ -71,12 +74,13 @@ async function request<T>(method: Method, path: string, body: unknown): Promise<
   } catch (error) {
     throw new NetworkError(error);
   }
+  if (NO_ANSWER.has(response.status)) throw new NetworkError();
   if (response.ok) return (text ? JSON.parse(text) : undefined) as T;
   const { error, retryAfterSeconds } = errorBody(text);
   throw new ApiError(response.status, error, retryAfterSeconds);
 }
 
-/** A proxy in between answers with a page of its own when the API is down. */
+/** The server in between can answer with a page of its own. */
 function errorBody(text: string): ErrorBody {
   try {
     const body = JSON.parse(text) as Partial<ErrorBody> | null;

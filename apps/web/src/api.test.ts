@@ -40,9 +40,15 @@ describe('api', () => {
     expect(error).toMatchObject({ status: 429, code: 'rate_limited', retryAfterSeconds: 540 });
   });
 
-  it('takes an error page of the server in between for an internal error', async () => {
-    vi.stubGlobal('fetch', async () => new Response('<h1>Bad gateway</h1>', { status: 502 }));
-    expect(await failing(api('GET', '/api/me'))).toMatchObject({ status: 502, code: 'internal' });
+  // The API is down, or went down with the request: what was asked may have been done.
+  it.each([502, 503, 504])('takes a %i of the server in between for no answer', async (status) => {
+    vi.stubGlobal('fetch', async () => new Response('<h1>Bad gateway</h1>', { status }));
+    expect(await failing(api('GET', '/api/me'))).toBeInstanceOf(NetworkError);
+  });
+
+  it('takes any other error page of the server in between for an internal error', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<h1>Oops</h1>', { status: 500 }));
+    expect(await failing(api('GET', '/api/me'))).toMatchObject({ status: 500, code: 'internal' });
   });
 
   it('throws a NetworkError when the API cannot be reached', async () => {
