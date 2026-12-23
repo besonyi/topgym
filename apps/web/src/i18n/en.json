@@ -114,6 +114,13 @@
     "exerciseData": "Exercise data by MoveKit (<site>https://movekit.com</site>), CC BY 4.0.",
     "signOut": "Sign out"
   },
+  "signOut": {
+    "title": "Sign out without saving?",
+    "text_zero": "Everything is saved now.",
+    "text_one": "{{count}} set is not saved yet. It is lost when you sign out.",
+    "text_other": "{{count}} sets are not saved yet. They are lost when you sign out.",
+    "stay": "Stay signed in"
+  },
   "people": {
     "title": "People",
     "you": "You. Change password",
@@ -201,6 +208,8 @@
     "entryDeleted": "{{name}}, {{done}}, to be deleted",
     "count_one": "{{count}} set is not saved",
     "count_other": "{{count}} sets are not saved",
+    "each": "Show each set",
+    "show": "Show",
     "retry": "Retry",
     "retryAll": "Retry all",
     "stray": "This exercise is no longer where you logged the set.",

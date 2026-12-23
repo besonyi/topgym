@@ -15,6 +15,7 @@ import { ProgramList } from './features/programs/ProgramList';
 import { ProgramScreen } from './features/programs/ProgramScreen';
 import { ChangePassword } from './features/settings/ChangePassword';
 import { Settings } from './features/settings/Settings';
+import { PersonSetsProvider } from './features/workout/PersonSetsProvider';
 import { RestProvider } from './features/workout/RestProvider';
 import { WorkoutScreen } from './features/workout/WorkoutScreen';
 import { Crashed, NotFound } from './features/Problems';
@@ -39,12 +40,14 @@ function WithTabs() {
   );
 }
 
-/** The rest between two sets goes on while someone looks at another screen. */
-function Rested() {
+/** Unsaved sets and the rest between two sets go on while someone looks at another screen. */
+function Training() {
   return (
-    <RestProvider>
-      <Outlet />
-    </RestProvider>
+    <PersonSetsProvider>
+      <RestProvider>
+        <Outlet />
+      </RestProvider>
+    </PersonSetsProvider>
   );
 }
 
@@ -57,7 +60,7 @@ export const routes: RouteObject[] = [
         element: <Gate />,
         children: [
           {
-            element: <Rested />,
+            element: <Training />,
             children: [
               {
                 element: <WithTabs />,
@@ -82,6 +85,8 @@ export const routes: RouteObject[] = [
                 ],
               },
               { path: '/workout', element: <WorkoutScreen /> },
+              // One with unsaved sets, whether or not it is still in progress.
+              { path: '/workout/:id', element: <WorkoutScreen /> },
             ],
           },
         ],

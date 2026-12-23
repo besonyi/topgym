@@ -3,8 +3,9 @@ import type { FinishSummary } from '@topgym/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { api, hasCode, queryKeys } from '../../api';
-import type { Saving } from './pendingSets';
+import type { Saving } from './personSets';
 import { useRest } from './restTimer';
+import { forgetCurrent } from './storeWorkout';
 
 /** A set logged just before finishing could not be saved. */
 export class NotAllSaved extends Error {}
@@ -13,24 +14,25 @@ export class NotAllSaved extends Error {}
 export function useEndWorkout(workoutId: string, saving: Saving) {
   const client = useQueryClient();
   const navigate = useNavigate();
-  const { stop } = useRest();
+  const { stopFor } = useRest();
   const path = `/api/workouts/${workoutId}`;
 
+  const isHere = useRef(true);
   const hasEnded = useRef(false);
   // Only once this screen is gone, which would otherwise say that someone else ended the workout.
-  useEffect(
-    () => () => {
-      if (!hasEnded.current) return;
-      client.setQueryData(queryKeys.currentWorkout, null);
-      void client.invalidateQueries({ queryKey: queryKeys.workouts });
-      void client.invalidateQueries({ queryKey: queryKeys.programs });
-    },
-    [client],
-  );
+  useEffect(() => {
+    isHere.current = true;
+    return () => {
+      isHere.current = false;
+      if (hasEnded.current) forgetCurrent(client, workoutId);
+    };
+  }, [client, workoutId]);
   const leave = (to: string) => {
     hasEnded.current = true;
-    stop();
-    void navigate(to, { replace: true });
+    stopFor(workoutId);
+    // Someone who went to another screen meanwhile stays there.
+    if (isHere.current) void navigate(to, { replace: true });
+    else forgetCurrent(client, workoutId);
   };
   const onError = (error: unknown) => {
     if (hasCode(error, 'not_found', 'workout_finished', 'empty_workout')) {
@@ -58,7 +60,7 @@ export function useEndWorkout(workoutId: string, saving: Saving) {
         }
       }),
     onSuccess: () => {
-      saving.drop(() => true);
+      saving.forget(() => true);
       leave('/');
     },
     onError,

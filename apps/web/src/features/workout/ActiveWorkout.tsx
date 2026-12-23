@@ -1,13 +1,11 @@
-import type { ExerciseSummary, SetView, WorkoutBlockView, WorkoutView } from '@topgym/shared';
-import { useEffect, useRef, useState } from 'react';
+import type { ExerciseSummary, WorkoutBlockView, WorkoutView } from '@topgym/shared';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hasCode } from '../../api';
 import { Button } from '../../components/Button';
 import { DotsIcon } from '../../components/icons';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
-import { useFocusWrong } from '../../components/useFocusWrong';
-import { takesWeight } from '../programs/blockForm';
 import styles from './ActiveWorkout.module.css';
 import { AddExercise } from './AddExercise';
 import { AddExerciseSheet } from './AddExerciseSheet';
@@ -15,18 +13,19 @@ import { DiscardSheet } from './DiscardSheet';
 import { ExerciseMenu } from './ExerciseMenu';
 import { FinishSheet } from './FinishSheet';
 import { LoggedSets } from './LoggedSets';
-import { strayOf, usePendingSets, withPending, type PendingSet } from './pendingSets';
-import { prefill } from './prefill';
-import { firstBlock, isComplete, nextOpenBlock, nextPosition, setsLeft, workingSets } from './progress';
+import { strayOf, withPending, type LoggedSet } from './pendingSets';
+import { usePendingSets } from './personSets';
+import { firstBlock, nextOpenBlock, setsLeft, workingSets } from './progress';
 import { RestTimer } from './RestTimer';
 import { useRest } from './restTimer';
 import { SetEntry } from './SetEntry';
-import { readSetForm, setFormOf, type SetErrors, type SetForm } from './setForm';
 import { SetSheet } from './SetSheet';
 import { SwapSheet } from './SwapSheet';
 import { UnsavedSets } from './UnsavedSets';
 import { useBlockChanges } from './useBlockChanges';
 import { NotAllSaved, useEndWorkout } from './useEndWorkout';
+import { useSetEntry } from './useSetEntry';
+import { useSettled } from './useSettled';
 import { useWakeLock } from './useWakeLock';
 import { WarmUpToggle } from './WarmUpToggle';
 import { WorkoutHeader } from './WorkoutHeader';
@@ -38,35 +37,36 @@ interface ActiveWorkoutProps {
   exercises: Map<string, ExerciseSummary>;
 }
 
-/** What is open above the workout. */
-type Open =
-  | { type: 'overview' | 'menu' | 'swap' | 'add' | 'finish' | 'discard' }
-  | { type: 'set'; set: SetView; title: string };
+/** An exercise at its place in the workout. Another phone can put another one there. */
+type Place = Pick<WorkoutBlockView, 'id' | 'exerciseId'>;
 
-/** How long the main button ignores the next tap: a finger that lands twice did one set. */
-const SETTLE_MS = 600;
+/** What is open above the workout. What it is about stays the same, whatever changes below it. */
+type Open =
+  | { type: 'overview' | 'add' | 'finish' | 'discard' }
+  | { type: 'menu' | 'swap'; place: Place }
+  | { type: 'set'; set: LoggedSet; title: string };
 
 export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps) {
   const { t } = useTranslation();
   const saving = usePendingSets(saved.id);
   const changes = useBlockChanges(saved.id, saving);
   const { finish, discard } = useEndWorkout(saved.id, saving);
-  const { rest, start: startRest, add: addRest, stop: stopRest, wakeBell } = useRest();
+  const { rest, add: addRest, stop: stopRest, wakeBell } = useRest();
+  const entry = useSetEntry(saved.id, saving);
   useWakeLock();
 
   const workout = withPending(saved, saving.pending);
   const { blocks } = workout;
   const [chosenId, setChosenId] = useState(() => firstBlock(workout)?.id);
   const block = blocks.find(({ id }) => id === chosenId) ?? firstBlock(workout);
-  /** What was changed in the fields of an exercise and is not logged yet; see `formKey`. */
-  const [typed, setTyped] = useState<Record<string, SetForm>>({});
-  const [errors, setErrors] = useState<SetErrors>({});
-  /** The exercise that gets a set more than its target asks for. */
-  const [extraId, setExtraId] = useState<string>();
-  const [open, setOpen] = useState<Open | null>(null);
-  const [announcement, setAnnouncement] = useState('');
-  const [content, focusWrong] = useFocusWrong<HTMLDivElement>();
-  const tappedAt = useRef(0);
+  const [opened, setOpened] = useState<Open | null>(null);
+  // A question about an exercise that is no longer there is not asked about the one there now.
+  const isAbout = (place: Place) => place.id === block?.id && place.exerciseId === block.exerciseId;
+  const open = opened && 'place' in opened && !isAbout(opened.place) ? null : opened;
+  const isEntering = block !== undefined && entry.isEntering(block);
+  const isSettled = useSettled(
+    [open?.type, block?.id, block?.exerciseId, block?.sets.length, isEntering].join(' '),
+  );
   const heading = useRef<HTMLHeadingElement>(null);
   /** Counts how often someone went to an exercise, after which reading starts at its name. */
   const [visits, setVisits] = useState(0);
@@ -77,13 +77,13 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
   const nameOf = (exerciseId: string) => exercises.get(exerciseId)?.nameEn ?? t('editor.unknownExercise');
   const show = (type: Exclude<Open['type'], 'set'>) => {
     changes.reset();
-    setOpen({ type });
+    if (type !== 'menu' && type !== 'swap') setOpened({ type });
+    else if (block) setOpened({ type, place: block });
   };
-  const close = () => setOpen(null);
+  const close = () => setOpened(null);
   const goTo = (id: string) => {
     setChosenId(id);
-    setExtraId(undefined);
-    setErrors({});
+    entry.leave();
     setVisits((count) => count + 1);
     close();
   };
@@ -91,14 +91,10 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
     const id = await changes.add(exerciseId, block ? blocks.indexOf(block) + 1 : 0);
     if (id) goTo(id);
   };
-  const logElsewhere = async ({ set }: PendingSet) => {
-    const other = blocks.find(({ exerciseId }) => exerciseId === set.exerciseId);
-    const blockId = other?.id ?? (await changes.add(set.exerciseId, blocks.length));
-    if (blockId) saving.save({ ...set, blockId, position: other ? nextPosition(other) : 0 });
-  };
+  const strays = saving.pending.filter((one) => strayOf(saved, one)).length;
   const askToFinish = () => {
     finish.reset();
-    const isUnsaved = saving.pending.some((one) => one.state === 'failed' || strayOf(saved, one));
+    const isUnsaved = strays > 0 || saving.pending.some(({ state }) => state === 'failed');
     const isEmpty = blocks.every(({ sets }) => sets.length === 0);
     if (isUnsaved || isEmpty || setsLeft(workout) > 0) return show('finish');
     close();
@@ -109,8 +105,28 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
   };
 
   const title = workout.name || t('home.oneOff');
+  // Everything about the set comes from when it was opened. If its exercise was changed since, it
+  // cannot be saved in its place, and waits for a decision.
+  const corrected = open?.type === 'set' && exercises.get(open.set.exerciseId);
+  const correcting = open?.type === 'set' && corrected && (
+    <SetSheet
+      title={open.title}
+      set={open.set}
+      exercise={corrected}
+      onClose={close}
+      onSave={(values) => {
+        saving.save({ ...open.set, ...values });
+        close();
+      }}
+      onDelete={() => {
+        saving.remove(open.set);
+        close();
+      }}
+    />
+  );
+  // With a key, so that a sheet stays as it is when the screen below it becomes another.
   const sheets = (
-    <>
+    <Fragment key="sheets">
       {open?.type === 'overview' && (
         <WorkoutOverview
           title={title}
@@ -133,11 +149,19 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
           onClose={close}
         />
       )}
-      {open?.type === 'discard' && <DiscardSheet workout={workout} discard={discard} onClose={close} />}
-    </>
+      {open?.type === 'discard' && (
+        <DiscardSheet workout={workout} strays={strays} discard={discard} onClose={close} />
+      )}
+      {correcting}
+    </Fragment>
   );
   const unsaved = (
-    <UnsavedSets workout={saved} exercises={exercises} saving={saving} onLogElsewhere={(one) => void logElsewhere(one)} />
+    <UnsavedSets
+      workout={saved}
+      exercises={exercises}
+      saving={saving}
+      onAdd={(exerciseId) => changes.add(exerciseId, blocks.length)}
+    />
   );
   const header = (
     <WorkoutHeader
@@ -158,59 +182,30 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
   }
 
   const done = workingSets(block).length;
-  const isEntering = !isComplete(block) || extraId === block.id;
   const next = nextOpenBlock(blocks, block.id);
-  const weightIsOptional = takesWeight(exercise) && exercise.measure !== 'weight_reps';
-  // With the exercise: after a swap, the same place asks for something else.
-  const formKey = `${block.id} ${block.exerciseId}`;
-  const form = typed[formKey] ?? setFormOf(prefill(block, done, { weightIsOptional }), exercise);
-  const changeForm = (changed: SetForm) => {
-    setErrors({});
-    setTyped({ ...typed, [formKey]: changed });
-  };
-
-  const log = () => {
-    const { values, errors: wrong } = readSetForm(form, exercise);
-    if (!values) {
-      setErrors(wrong);
-      focusWrong();
-      return;
-    }
-    // Puts the keyboard away; a tap on a button does not do that on every phone.
-    if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
-    const { warmUp } = form;
-    const set = { id: crypto.randomUUID(), position: nextPosition(block), ...values, warmUp };
-    saving.save({ ...set, blockId: block.id, exerciseId: block.exerciseId });
-    const { [formKey]: _logged, ...others } = typed;
-    setTyped(others);
-    setExtraId(undefined);
-    const { nameEn: name } = exercise;
-    if (warmUp) return setAnnouncement(t('workout.warmUpLogged', { name }));
-    const logged = t('workout.logged', { name, number: done + 1 });
-
-    startRest(workout.id, block.restSeconds);
-    const after: WorkoutBlockView = { ...block, sets: [...block.sets, { ...set, loggedAt: '' }] };
-    // Someone who did a set more than asked chose this exercise, and goes on by themselves.
-    const goesOn = next && isComplete(after) && !isComplete(block);
-    if (goesOn) setChosenId(next.id);
-    setAnnouncement(goesOn ? `${logged} ${t('workout.next', { name: nameOf(next.exerciseId) })}` : logged);
-  };
+  const nextName = next && nameOf(next.exerciseId);
+  const form = entry.formOf(block, exercise);
   const doMain = () => {
-    if (Date.now() - tappedAt.current < SETTLE_MS) return;
-    tappedAt.current = Date.now();
-    if (isEntering) log();
-    else if (next) goTo(next.id);
+    if (!isSettled()) return;
+    if (isEntering) {
+      if (entry.log(block, exercise, nextName === undefined ? undefined : { name: nextName })) setChosenId(next?.id);
+    } else if (next) goTo(next.id);
     else askToFinish();
   };
   let main = form.warmUp ? t('set.logWarmUp') : t('set.log');
-  if (!isEntering) main = next ? t('workout.next', { name: nameOf(next.exerciseId) }) : t('workout.finish');
+  if (!isEntering) main = next ? t('workout.next', { name: nextName }) : t('workout.finish');
 
   const floor = (
     <div className={styles.floor}>
       {rest?.workoutId === workout.id && <RestTimer rest={rest} onAdd={addRest} onStop={stopRest} />}
       {finish.isError && open === null && <ErrorNotice error={finish.error} />}
       <div className={isEntering ? styles.log : undefined}>
-        {isEntering && <WarmUpToggle isOn={form.warmUp} onChange={(warmUp) => changeForm({ ...form, warmUp })} />}
+        {isEntering && (
+          <WarmUpToggle
+            isOn={form.warmUp}
+            onChange={(warmUp) => isSettled() && entry.change(block, { ...form, warmUp })}
+          />
+        )}
         <Button variant="primary" busy={finish.isPending} onClick={doMain}>
           {main}
         </Button>
@@ -226,7 +221,11 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
         <h2 ref={heading} tabIndex={-1}>
           {exercise.nameEn}
         </h2>
-        <button type="button" aria-label={t('exerciseMenu.open', { name: exercise.nameEn })} onClick={() => show('menu')}>
+        <button
+          type="button"
+          aria-label={t('exerciseMenu.open', { name: exercise.nameEn })}
+          onClick={() => show('menu')}
+        >
           <DotsIcon />
         </button>
       </div>
@@ -235,22 +234,30 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
         exercise={exercise}
         states={saving.states}
         isEntering={isEntering}
-        onOpen={(set, name) => setOpen({ type: 'set', set, title: name })}
+        onOpen={({ loggedAt: _loggedAt, ...set }, name) =>
+          setOpened({ type: 'set', title: name, set: { ...set, blockId: block.id, exerciseId: block.exerciseId } })
+        }
       />
-      <div ref={content} className={styles.content}>
+      <div ref={entry.content} className={styles.content}>
         {isEntering ? (
-          <SetEntry block={block} exercise={exercise} form={form} errors={errors} onChange={changeForm} />
+          <SetEntry
+            block={block}
+            exercise={exercise}
+            form={form}
+            errors={entry.errors}
+            onChange={(changed) => entry.change(block, changed)}
+          />
         ) : (
           <>
             <p className={styles.done}>
               {next ? t('workout.blockDone', { count: done, sets: block.target?.sets }) : t('workout.allDone')}
             </p>
-            <Button onClick={() => setExtraId(block.id)}>{t('workout.addSet')}</Button>
+            <Button onClick={() => entry.addSet(block)}>{t('workout.addSet')}</Button>
           </>
         )}
         {/* Nothing says when an exercise without a target is done. */}
         {!block.target && done > 0 && next && (
-          <Button onClick={() => goTo(next.id)}>{t('workout.next', { name: nameOf(next.exerciseId) })}</Button>
+          <Button onClick={() => goTo(next.id)}>{t('workout.next', { name: nextName })}</Button>
         )}
         {!block.target && done > 0 && !next && (
           <div className={styles.goOn}>
@@ -262,7 +269,7 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
         )}
       </div>
       <p role="status" className="visually-hidden">
-        {announcement}
+        {entry.announcement}
       </p>
       <p role="status" className="visually-hidden">
         {rest?.isOver && t('rest.over')}
@@ -280,7 +287,8 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
           onSwap={() => show('swap')}
           onAdd={() => show('add')}
           onRemoved={() => {
-            saving.drop(({ blockId }) => blockId === block.id);
+            // Not one of another exercise that was here before; that still waits for a decision.
+            saving.forget((set) => set.blockId === block.id && set.exerciseId === block.exerciseId);
             close();
           }}
         />
@@ -297,24 +305,6 @@ export function ActiveWorkout({ workout: saved, exercises }: ActiveWorkoutProps)
       )}
       {open?.type === 'add' && (
         <AddExerciseSheet changes={changes} onPick={(picked) => void addExercise(picked)} onClose={close} />
-      )}
-      {open?.type === 'set' && (
-        <SetSheet
-          title={open.title}
-          set={open.set}
-          exercise={exercise}
-          onClose={close}
-          onSave={(values) => {
-            const { id, position } = open.set;
-            saving.save({ id, position, blockId: block.id, exerciseId: block.exerciseId, ...values });
-            close();
-          }}
-          onDelete={() => {
-            const { loggedAt: _loggedAt, ...set } = open.set;
-            saving.remove({ ...set, blockId: block.id, exerciseId: block.exerciseId });
-            close();
-          }}
-        />
       )}
     </Page>
   );

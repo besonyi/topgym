@@ -38,6 +38,7 @@ export function RestProvider({ children }: { children: ReactNode }) {
       setRest(rest && endsAt > Date.now() ? { ...rest, endsAt } : undefined);
     },
     stop: () => setRest(undefined),
+    stopFor: (workoutId: string) => setRest((now) => (now?.workoutId === workoutId ? undefined : now)),
     wakeBell: () => bell.wake(),
   };
   return <RestContext value={controls}>{children}</RestContext>;

@@ -18,7 +18,8 @@
   gap: var(--space-3);
 }
 
-.entry > button:last-child {
+.entry > button:last-child,
+.show {
   flex: none;
   width: auto;
 }
@@ -37,6 +38,7 @@
 }
 
 .count {
+  position: relative;
   display: flex;
   flex: 1;
   align-items: center;
@@ -52,8 +54,14 @@
   height: 1.375rem;
 }
 
-.text span {
-  display: block;
+/* The whole line opens the list, not only its arrow. */
+.count button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.why {
   color: var(--text-quiet);
   font-size: var(--size-small);
 }

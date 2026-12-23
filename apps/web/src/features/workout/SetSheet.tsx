@@ -12,7 +12,7 @@ import { WarmUpToggle } from './WarmUpToggle';
 interface SetSheetProps {
   /** `Set 2`, or `Warm-up`. */
   title: string;
-  set: SetView;
+  set: SetValues & Pick<SetView, 'warmUp'>;
   exercise: ExerciseSummary;
   onClose: () => void;
   onSave: (values: SetValues & Pick<SetView, 'warmUp'>) => void;

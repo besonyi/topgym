@@ -56,10 +56,12 @@ async function type(user: User, name: string, text: string) {
   await user.clear(field(name));
   if (text) await user.type(field(name), text);
 }
-/** Taps the main button. A moment passes after it, as in a gym: a second tap at once is not a set. */
+/** A moment passes, as in a gym: a second tap at once is not a set. */
+const pause = () => vi.advanceTimersByTime(2000);
+/** Taps the main button. */
 async function tap(user: User, name: string | RegExp) {
+  pause();
   await user.click(button(name));
-  vi.setSystemTime(Date.now() + 2000);
 }
 const log = (user: User) => tap(user, 'Log set');
 async function fromMenu(user: User, exercise: string, name: string | RegExp) {
@@ -74,7 +76,7 @@ const signIn = async ({ api, user }: Opened, who = person()) => {
 };
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T17:20:00.000Z') });
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: new Date('2026-12-23T17:20:00.000Z') });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -151,6 +153,7 @@ describe('logging', () => {
   it('does not take a second tap at once for another set', async () => {
     const { api, user } = open();
     await showing('Barbell Bench Press');
+    pause();
     await user.dblClick(button('Log set'));
     expect(screen.getByText('Set 2 of 3')).toBeVisible();
     await waitFor(() => expect(puts(api)).toHaveLength(1));
@@ -195,6 +198,7 @@ describe('logging', () => {
     const { api, user } = open();
     await showing('Barbell Bench Press');
     await type(user, 'Weight, kg', '20');
+    pause();
     await user.click(button('Warm-up'));
     await tap(user, 'Log warm-up');
     expect(screen.getByText('Set 1 of 3')).toBeVisible();
@@ -260,9 +264,45 @@ describe('going to another exercise', () => {
     await showing('Plank');
     await user.click(button(/^Exercise 2 of 2/));
     await user.click(within(sheet()).getByRole('button', { name: /^Barbell Bench Press/ }));
+    pause();
     await user.dblClick(button('Next: Plank'));
     await showing('Plank');
     expect(puts(api)).toEqual([]);
+  });
+
+  it('does not log a set when a finger lands twice on the last button of a sheet', async () => {
+    const { api, user } = open({ blocks: [bench(), pullUps()] });
+    await showing('Barbell Bench Press');
+    await fromMenu(user, 'Barbell Bench Press', 'Remove exercise');
+    await showing('Pull-Up');
+    await user.click(button('Log set'));
+    await user.click(button('Warm-up'));
+    expect(button('Warm-up')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button(/^Exercise 1 of 1/));
+    await user.click(within(sheet()).getByRole('button', { name: 'Finish workout' }));
+    await user.click(within(sheet()).getByRole('button', { name: 'Go on training' }));
+    await user.click(button('Log set'));
+    expect(puts(api)).toEqual([]);
+    await log(user);
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+  });
+
+  it('does not log the extra set with the tap that asked for it', async () => {
+    const { api, user } = open({ blocks: [bench({ target: reps(1, 5, 5, 60_000), sets: [doneSet('done-1', 5, 60_000)] })] });
+    await showing('Barbell Bench Press');
+    await tap(user, 'Add a set');
+    await user.click(button('Log set'));
+    expect(puts(api)).toEqual([]);
+  });
+
+  it('takes a set again soon after the clock of the phone was set back', async () => {
+    const { api, user } = open();
+    await showing('Barbell Bench Press');
+    await log(user);
+    pause();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    await user.click(button('Log set'));
+    await waitFor(() => expect(puts(api)).toHaveLength(2));
   });
 
   it('forgets what was typed for an exercise that is swapped', async () => {
@@ -299,6 +339,36 @@ describe('a set that is not saved', () => {
     expect(server.now.blocks[0].sets).toHaveLength(1);
   });
 
+  it('is stored once when only the answer to it was lost', async () => {
+    const { api, server, user } = open();
+    let isLost = true;
+    api.set({
+      [PUT]: (body: unknown, route: string) => {
+        const answer = server.routes[PUT](body, route);
+        return isLost ? OFFLINE : answer;
+      },
+    });
+    await showing('Barbell Bench Press');
+    await log(user);
+    await screen.findByRole('button', { name: 'Retry' });
+    expect(server.now.blocks[0].sets).toHaveLength(1);
+    isLost = false;
+    await user.click(button('Retry'));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    expect(puts(api)[1]).toEqual(puts(api)[0]);
+    expect(server.now.blocks[0].sets).toHaveLength(1);
+    expect(screen.getByText('Set 2 of 3')).toBeVisible();
+  });
+
+  it('is read out as one sentence, without its buttons', async () => {
+    const { user } = open(undefined, { [PUT]: OFFLINE });
+    await showing('Barbell Bench Press');
+    await log(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Not saved: Barbell Bench Press, 60 kg × 10$/);
+    await log(user);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/^2 sets are not saved$/));
+  });
+
   it('is sent again by itself when the connection or the page comes back', async () => {
     const { api, server, user } = open(undefined, { [PUT]: OFFLINE });
     await showing('Barbell Bench Press');
@@ -309,7 +379,7 @@ describe('a set that is not saved', () => {
     await log(user);
     expect(await screen.findByRole('button', { name: 'Retry all' })).toBeVisible();
     // Each on its own, too.
-    await user.click(button('2 sets are not saved'));
+    await user.click(button('Show each set'));
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
     api.set({ [PUT]: server.routes[PUT] });
     fireEvent(document, new Event('visibilitychange'));
@@ -401,7 +471,7 @@ describe('an exercise that changed on another phone', () => {
     server.change({ blocks: [workoutBlock('dumbbell-row', null, { id: 'today-barbell-bench-press' }), pullUps()] });
 
   it('never gets the set of another; that goes to its own exercise', async () => {
-    const app = open(undefined, { [PUT]: failure(409, 'exercise_changed') });
+    const app = open();
     const { api, server, user } = app;
     await showing('Barbell Bench Press');
     swapElsewhere(app);
@@ -409,8 +479,12 @@ describe('an exercise that changed on another phone', () => {
     await showing('Dumbbell Row');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Barbell Bench Press, 60 kg × 10');
-    api.set({ [PUT]: server.routes[PUT] });
+    const adding = lateAnswer();
+    const ADD = 'POST /api/workouts/workout-1/blocks';
+    api.set({ [ADD]: adding.route });
     await user.click(button('Log it to Barbell Bench Press'));
+    expect(button('Log it to Barbell Bench Press')).toHaveAttribute('aria-busy', 'true');
+    await adding.arrive(server.routes[ADD](api.lastBody(ADD), ADD));
     await waitFor(() => expect(puts(api)).toHaveLength(2));
     const added = server.now.blocks.find(({ exerciseId }) => exerciseId === 'barbell-bench-press')!;
     expect(puts(api)[1]).toMatchObject({ blockId: added.id, exerciseId: 'barbell-bench-press', position: 0 });
@@ -418,8 +492,63 @@ describe('an exercise that changed on another phone', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
   });
 
+  const correct = async (user: User) => {
+    await user.click(button(/^Set 1: 60 kg × 10/));
+    await user.click(within(sheet()).getByRole('button', { name: 'More: Weight, kg' }));
+  };
+  const reload = (app: Opened) => act(() => app.client.invalidateQueries({ queryKey: ['workouts'] }));
+  const withSet = () => ({ blocks: [bench({ sets: [doneSet('done-1', 10, 60_000)] }), pullUps()] });
+
+  it('never gets the correction of a set of another', async () => {
+    const app = open(withSet());
+    await showing('Barbell Bench Press');
+    await correct(app.user);
+    swapElsewhere(app);
+    await reload(app);
+    await showing('Dumbbell Row');
+    expect(within(sheet()).getByLabelText('Weight, kg')).toHaveValue('62.5');
+    await app.user.click(within(sheet()).getByRole('button', { name: 'Save set' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Barbell Bench Press, 62.5 kg × 10');
+    await waitFor(() => expect(puts(app.api)).toHaveLength(1));
+    expect(puts(app.api)[0]).toMatchObject({ exerciseId: 'barbell-bench-press', blockId: 'today-barbell-bench-press' });
+    expect(app.server.now.blocks[0].sets).toEqual([]);
+  });
+
+  it('leaves the open correction there when all exercises are gone', async () => {
+    const app = open(withSet());
+    await showing('Barbell Bench Press');
+    await correct(app.user);
+    app.server.change({ blocks: [] });
+    await reload(app);
+    await screen.findByRole('heading', { name: 'Choose an exercise' });
+    expect(within(sheet()).getByLabelText('Weight, kg')).toHaveValue('62.5');
+    await app.user.click(within(sheet()).getByRole('button', { name: 'Save set' }));
+    expect(await screen.findByRole('button', { name: 'Log it to Barbell Bench Press' })).toBeVisible();
+  });
+
+  it('closes the question about one that is gone, instead of asking about the next', async () => {
+    const app = open(withSet());
+    await showing('Barbell Bench Press');
+    await fromMenu(app.user, 'Barbell Bench Press', 'Remove exercise');
+    app.server.change({ blocks: [pullUps()] });
+    await reload(app);
+    await showing('Pull-Up');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the set waiting when the exercise now in its place is removed', async () => {
+    const app = open();
+    await showing('Barbell Bench Press');
+    swapElsewhere(app);
+    await log(app.user);
+    await showing('Dumbbell Row');
+    await fromMenu(app.user, 'Dumbbell Row', 'Remove exercise');
+    await showing('Pull-Up');
+    expect(await screen.findByRole('button', { name: 'Log it to Barbell Bench Press' })).toBeVisible();
+  });
+
   it('can also leave the set unsaved for good', async () => {
-    const app = open(undefined, { [PUT]: failure(404, 'not_found') });
+    const app = open();
     await showing('Barbell Bench Press');
     app.server.change({ blocks: [pullUps()] });
     await log(app.user);
@@ -464,6 +593,20 @@ describe('finishing', () => {
     api.set({ [FINISH]: server.routes[FINISH] });
     await tap(user, 'Finish workout');
     await waitFor(() => expect(path()).toBe('/history/workout-1'));
+  });
+
+  it('does not move someone who left meanwhile, but no longer offers to continue', async () => {
+    const late = lateAnswer();
+    const done = { blocks: [plank({ sets: [{ ...doneSet('done-1', 0, null), reps: null, seconds: 45 }] })] };
+    const { server, user, path } = open(done, { [FINISH]: late.route });
+    await showing('Plank');
+    await tap(user, 'Finish workout');
+    await user.click(screen.getByRole('link', { name: 'Home' }));
+    expect(await screen.findByRole('link', { name: 'Continue workout' })).toBeVisible();
+    const summary = server.routes[FINISH](undefined, FINISH);
+    await late.arrive(summary);
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Continue workout' })).not.toBeInTheDocument());
+    expect(path()).toBe('/');
   });
 
   it('asks before discarding, and says what is lost', async () => {

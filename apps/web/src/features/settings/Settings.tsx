@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
-import { Button } from '../../components/Button';
-import { ErrorNotice, Notice } from '../../components/Notice';
+import { Notice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { Row, Rows } from '../../components/Row';
 import { usePerson } from '../auth/Gate';
-import { useSignOut } from '../auth/useSignOut';
+import { SignOutButton } from '../auth/SignOutButton';
+import { usePersonSets, useUnsavedCount } from '../workout/personSets';
 import styles from './Settings.module.css';
 
 export function Settings() {
@@ -14,7 +14,7 @@ export function Settings() {
   const { username, isAdmin } = usePerson();
   const location = useLocation();
   const navigate = useNavigate();
-  const signOut = useSignOut();
+  const unsavedSets = useUnsavedCount(usePersonSets());
   const [passwordChanged] = useState(() => {
     const state = location.state as { passwordChanged?: boolean } | null;
     return state?.passwordChanged === true;
@@ -34,10 +34,7 @@ export function Settings() {
       </Rows>
       <section className={styles.account}>
         <p>{t('settings.signedInAs', { username })}</p>
-        {signOut.isError && <ErrorNotice error={signOut.error} />}
-        <Button busy={signOut.isPending} onClick={() => signOut.mutate()}>
-          {t('settings.signOut')}
-        </Button>
+        <SignOutButton unsavedSets={unsavedSets} />
       </section>
       <section className={styles.credits}>
         <h2>{t('settings.credits')}</h2>

@@ -8,6 +8,7 @@ import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
 import { useExercisesById } from '../exercises/useExercisesById';
+import { UnsavedNotes } from '../workout/UnsavedNotes';
 import { InProgress } from './InProgress';
 import { NextWorkout } from './NextWorkout';
 import { nextWorkout } from './upcoming';
@@ -39,6 +40,7 @@ export function Home() {
   if (!programs.data || current.data === undefined) {
     return (
       <Page title={t('tabs.home')} hideTitle floor={reload || undefined}>
+        <UnsavedNotes />
         {!reload && <Loading />}
       </Page>
     );
@@ -94,6 +96,7 @@ export function Home() {
 
   return (
     <Page title={t('tabs.home')} hideTitle floor={floor}>
+      <UnsavedNotes />
       {workout && <InProgress workout={workout} />}
       {workout && upcoming.length > 0 && <h2 className={styles.others}>{t('home.nextTitle')}</h2>}
       {!workout && upcoming.length === 0 && <NoProgram hasPrograms={programs.data.length > 0} />}

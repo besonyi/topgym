@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useParams } from 'react-router';
 import { queries } from '../../api';
 import { ButtonLink } from '../../components/Button';
 import { Loading } from '../../components/Loading';
@@ -10,17 +11,22 @@ import { useExercisesById } from '../exercises/useExercisesById';
 import { ActiveWorkout } from './ActiveWorkout';
 import { EndedWorkout } from './EndedWorkout';
 
-/** The workout in progress. */
+/** The workout in progress, or the one with the id in the address, which may be over. */
 export function WorkoutScreen() {
   const { t } = useTranslation();
   const current = useQuery(queries.currentWorkout);
   const exercises = useExercisesById();
+  const { id: askedId } = useParams();
   /** The one that was in progress when the screen opened; it can end on another phone. */
   const [openedId, setOpenedId] = useState<string>();
-  if (current.data && openedId === undefined) setOpenedId(current.data.id);
+  if (openedId === undefined) {
+    if (current.data && (!askedId || askedId === current.data.id)) setOpenedId(current.data.id);
+    // Until the first answer is there, the one asked for can still be in progress.
+    else if (askedId && !current.isFetching) setOpenedId(askedId);
+  }
 
   if (exercises.data) {
-    if (current.data && (openedId === undefined || current.data.id === openedId)) {
+    if (current.data && current.data.id === openedId) {
       return <ActiveWorkout workout={current.data} exercises={exercises.data} />;
     }
     if (openedId !== undefined) return <EndedWorkout id={openedId} exercises={exercises.data} />;

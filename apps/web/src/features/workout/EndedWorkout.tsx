@@ -1,13 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
-import type { ExerciseSummary } from '@topgym/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { ExerciseSummary, WorkoutView } from '@topgym/shared';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hasCode, queries } from '../../api';
+import { hasCode, queries, queryKeys } from '../../api';
 import { ButtonLink } from '../../components/Button';
 import { Loading } from '../../components/Loading';
 import { ErrorNotice } from '../../components/Notice';
 import { Page } from '../../components/Page';
-import { usePendingSets } from './pendingSets';
+import { usePendingSets } from './personSets';
 import { useRest } from './restTimer';
 import { UnsavedSets } from './UnsavedSets';
 
@@ -21,10 +21,23 @@ export function EndedWorkout({ id, exercises }: EndedWorkoutProps) {
   const { t } = useTranslation();
   const { data: workout, error, isFetching, refetch } = useQuery(queries.workout(id));
   const saving = usePendingSets(id);
-  const { stop } = useRest();
-  useEffect(() => stop(), []);
+  const client = useQueryClient();
+  const isInProgress = workout?.finishedAt === null;
+  // It could not be told before, for want of an answer: then this screen is not the right one.
+  useEffect(() => {
+    if (isInProgress) void client.invalidateQueries({ queryKey: queryKeys.currentWorkout });
+  }, [client, isInProgress]);
+  const { stopFor } = useRest();
+  const isGone = hasCode(error, 'not_found');
+  const isOver = isGone || Boolean(workout?.finishedAt);
+  useEffect(() => {
+    if (isOver) stopFor(id);
+  }, [id, isOver]);
+  const unsaved = (blocks?: Pick<WorkoutView, 'blocks'>) => (
+    <UnsavedSets workout={blocks} exercises={exercises} saving={saving} />
+  );
 
-  if (hasCode(error, 'not_found')) {
+  if (isGone) {
     return (
       <Page
         title={t('workout.goneTitle')}
@@ -35,12 +48,14 @@ export function EndedWorkout({ id, exercises }: EndedWorkoutProps) {
         }
       >
         <p>{t('workout.goneText')}</p>
+        {unsaved({ blocks: [] })}
       </Page>
     );
   }
-  if (!workout) {
+  if (!workout?.finishedAt) {
     return (
       <Page title={t('workout.title')} hideTitle back="/">
+        {unsaved()}
         {error ? <ErrorNotice error={error} onRetry={() => void refetch()} retrying={isFetching} /> : <Loading />}
       </Page>
     );
@@ -58,7 +73,7 @@ export function EndedWorkout({ id, exercises }: EndedWorkoutProps) {
       }
     >
       <p>{t('workout.finishedText')}</p>
-      <UnsavedSets workout={workout} exercises={exercises} saving={saving} />
+      {unsaved(workout)}
     </Page>
   );
 }

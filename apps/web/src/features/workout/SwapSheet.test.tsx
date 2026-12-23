@@ -64,11 +64,11 @@ it('offers the program again for one that was swapped before', async () => {
 });
 
 it.each([
-  ['measure_mismatch', /measured in another way/],
-  ['duplicate_block', /already/],
-  ['program_changed', /program/],
-] as const)('explains %s, and lets another be chosen', async (code, text) => {
-  const { user } = await open({}, { [SWAP]: failure(409, code) });
+  ['measure_mismatch', 400, /measured in another way/],
+  ['duplicate_block', 400, /already has this exercise/],
+  ['program_changed', 409, /program has changed/],
+] as const)('explains %s, and lets another be chosen', async (code, status, text) => {
+  const { user } = await open({}, { [SWAP]: failure(status, code) });
   await user.click(sheet().getByRole('radio', { name: 'Also in the program' }));
   await user.click(sheet().getByRole('button', { name: 'Swap' }));
   expect(await sheet().findByRole('alert')).toHaveTextContent(text);

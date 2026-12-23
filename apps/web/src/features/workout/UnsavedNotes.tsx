@@ -1,0 +1,28 @@
+import { useTranslation } from 'react-i18next';
+import { ButtonLink } from '../../components/Button';
+import { ProblemIcon } from '../../components/icons';
+import { useUnsavedSets } from './personSets';
+import styles from './UnsavedSets.module.css';
+
+/** On other screens: how many sets could not be saved, and the way to them. */
+export function UnsavedNotes() {
+  const { t } = useTranslation();
+  const failed = useUnsavedSets().map(({ workoutId, pending }) => ({
+    workoutId,
+    // Not those that are on their way for the first time.
+    count: pending.filter(({ error }) => error !== undefined).length,
+  }));
+  return failed
+    .filter(({ count }) => count > 0)
+    .map(({ workoutId, count }) => (
+      <section key={workoutId} className={`${styles.unsaved} ${styles.entry}`}>
+        <div className={styles.text}>
+          <ProblemIcon />
+          <p role="alert">{t('unsaved.count', { count })}</p>
+        </div>
+        <ButtonLink to={`/workout/${workoutId}`} className={styles.show}>
+          {t('unsaved.show')}
+        </ButtonLink>
+      </section>
+    ));
+}

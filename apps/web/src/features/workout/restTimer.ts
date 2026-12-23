@@ -20,6 +20,8 @@ interface RestControls {
   /** Taking off more than is left ends it. */
   add: (seconds: number) => void;
   stop: () => void;
+  /** Ends it if it is one of this workout. */
+  stopFor: (workoutId: string) => void;
   /** To call on any tap: only then may a page start to make sounds. */
   wakeBell: () => void;
 }

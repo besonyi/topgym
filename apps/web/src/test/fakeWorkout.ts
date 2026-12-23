@@ -1,8 +1,10 @@
 import type { AddBlockInput, MoveBlockInput, SetInput, SwapInput, WorkoutBlockView, WorkoutView } from '@topgym/shared';
+import { failure } from './fakeApi';
 import { workoutBlock } from './fixtures';
 
 /**
- * The API's side of one workout in progress: it stores what it is sent, and answers as the real one.
+ * The API's side of one workout in progress: it stores what it is sent, refuses what the real one
+ * refuses, and answers as it does.
  * `more` routes come before its own, for answers that fail.
  */
 export function fakeWorkout(initial: WorkoutView) {
@@ -18,8 +20,13 @@ export function fakeWorkout(initial: WorkoutView) {
     'GET /api/workouts/current': () => (now.finishedAt ? null : now),
     [`GET ${own}`]: () => now,
     [`PUT ${own}/sets/*`]: (body: unknown, route: string) => {
-      const { blockId, exerciseId: _exerciseId, ...values } = body as SetInput;
+      const { blockId, exerciseId, ...values } = body as SetInput;
       const id = idOf(route);
+      const block = now.blocks.find((one) => one.id === blockId);
+      if (!block) return failure(404, 'not_found');
+      const holder = now.blocks.find(({ sets }) => sets.some((set) => set.id === id));
+      if (holder && holder !== block) return failure(400, 'validation');
+      if (block.exerciseId !== exerciseId) return failure(409, 'exercise_changed');
       return inBlock(blockId, (block) => ({
         ...block,
         sets: [...block.sets.filter((set) => set.id !== id), { id, ...values, loggedAt: new Date().toISOString() }].sort(
@@ -40,14 +47,18 @@ export function fakeWorkout(initial: WorkoutView) {
       }),
     [`DELETE ${own}/blocks/*`]: (_body: unknown, route: string) =>
       blocks((all) => all.filter(({ id }) => id !== idOf(route))),
-    [`POST ${own}/blocks/*/swap`]: (body: unknown, route: string) =>
-      inBlock(idOf(route), (block) => ({
+    [`POST ${own}/blocks/*/swap`]: (body: unknown, route: string) => {
+      const swapped = now.blocks.find(({ id }) => id === idOf(route));
+      if (!swapped) return failure(404, 'not_found');
+      if (swapped.sets.length > 0) return failure(409, 'block_has_sets');
+      return inBlock(swapped.id, (block) => ({
         ...block,
         exerciseId: (body as SwapInput).exerciseId,
         swapped: true,
         target: null,
         lastSets: [],
-      })),
+      }));
+    },
     [`POST ${own}/finish`]: () => {
       now = { ...now, finishedAt: '2026-12-23T18:00:00.000Z' };
       return { workout: now, changes: [] };

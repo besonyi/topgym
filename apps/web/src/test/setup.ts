@@ -31,4 +31,5 @@ window.scrollTo = () => {};
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  localStorage.clear();
 });

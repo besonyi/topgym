@@ -99,7 +99,7 @@ describe('saving sets', () => {
     const { asked, queue, fail, settled } = start();
     queue.save(set('1'));
     await settled();
-    queue.retryAll();
+    queue.reconnected();
     await fail(0);
     expect(asked).toHaveLength(2);
     await fail(1);

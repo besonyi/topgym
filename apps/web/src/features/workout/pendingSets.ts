@@ -1,12 +1,6 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { SetInput, SetView, WorkoutView } from '@topgym/shared';
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { api, hasCode, NetworkError, queryKeys } from '../../api';
-import { reactToError } from '../../queryClient';
-import { useSignInNumber } from '../../signInScope';
-import { useUnsavedWork } from '../../unsavedWork';
-import { usePerson } from '../auth/Gate';
-import { storeWorkout } from './storeWorkout';
+import { NetworkError } from '../../api';
+import type { SetStore, StoredSet } from './storedSets';
 
 /** A set with the id this phone made for it, which makes sending it twice harmless. */
 export type LoggedSet = SetInput & { id: string };
@@ -44,8 +38,18 @@ export class PendingSets {
   private tryAgain = false;
   private signIn?: number;
 
-  /** `send` stores the API's answer before it resolves. */
-  constructor(private readonly send: (pending: PendingSet) => Promise<void>) {}
+  /**
+   * `send` stores the API's answer before it resolves. `store` keeps what is unsaved for when the
+   * app is closed, and `left` is what it kept the last time; that is sent on `resume`.
+   */
+  constructor(
+    private readonly send: (pending: PendingSet) => Promise<void>,
+    private readonly store?: SetStore,
+    left: StoredSet[] = [],
+  ) {
+    for (const { set, deleted } of left) this.sets.set(set.id, { set, deleted, state: 'failed' });
+    this.changed();
+  }
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -62,11 +66,11 @@ export class PendingSets {
   }
 
   save(set: LoggedSet): void {
-    this.enqueue({ set, deleted: false, state: 'saving', error: this.sets.get(set.id)?.error });
+    this.change({ set, deleted: false, state: 'saving', error: this.sets.get(set.id)?.error });
   }
 
   remove(set: LoggedSet): void {
-    this.enqueue({ set, deleted: true, state: 'saving' });
+    this.change({ set, deleted: true, state: 'saving' });
   }
 
   retry(id: string): void {
@@ -75,13 +79,27 @@ export class PendingSets {
   }
 
   retryAll(): void {
-    this.tryAgain = this.isSending;
     for (const id of [...this.sets.keys()]) this.retry(id);
   }
 
-  /** Forgets sets that the API cannot have: their exercise is gone, or the whole workout. */
-  drop(isDropped: (set: LoggedSet) => boolean): void {
-    for (const { set } of [...this.sets.values()]) if (isDropped(set)) this.sets.delete(set.id);
+  /** The connection may be back, so a request that is on its way may be waiting for the old one. */
+  reconnected(): void {
+    this.tryAgain = this.isSending;
+    this.retryAll();
+  }
+
+  /** Another request got through: those that failed for want of a connection can, too. */
+  retryLost(): void {
+    for (const { set, error } of [...this.sets.values()]) if (error instanceof NetworkError) this.retry(set.id);
+  }
+
+  /** Gives up on sets: their exercise is removed, the workout discarded, or someone decided so. */
+  forget(isForgotten: (set: LoggedSet) => boolean): void {
+    for (const { set } of [...this.sets.values()]) {
+      if (!isForgotten(set)) continue;
+      this.sets.delete(set.id);
+      this.store?.forget(set.id);
+    }
     this.changed();
   }
 
@@ -93,7 +111,7 @@ export class PendingSets {
   }
 
   /**
-   * The workout is open. Sends again what failed; under another sign-in also what was on its way,
+   * Someone is signed in. Sends again what failed; under another sign-in also what was on its way,
    * because requests of one that ended never settle.
    */
   resume(signIn: number): void {
@@ -104,6 +122,12 @@ export class PendingSets {
     }
     this.signIn = signIn;
     this.retryAll();
+  }
+
+  /** Stored before it is sent, and not again on a retry: by then someone else may be signed in in another tab. */
+  private change(pending: PendingSet): void {
+    this.store?.write(pending);
+    this.enqueue(pending);
   }
 
   private enqueue(pending: PendingSet): void {
@@ -125,6 +149,7 @@ export class PendingSets {
       // One that was changed meanwhile has another request waiting.
       if (this.sets.get(id) === pending) {
         this.sets.delete(id);
+        this.store?.saved(pending);
         if (!pending.deleted) this.saved.add(id);
       }
     } catch (error) {
@@ -154,68 +179,6 @@ export class PendingSets {
   }
 }
 
-async function sendSet(client: QueryClient, workoutId: string, { set, deleted }: PendingSet): Promise<void> {
-  const { id, ...input } = set;
-  const path = `/api/workouts/${workoutId}/sets/${id}`;
-  try {
-    const answer = deleted ? api<WorkoutView>('DELETE', path) : api<WorkoutView>('PUT', path, input satisfies SetInput);
-    storeWorkout(client, await answer);
-  } catch (error) {
-    // Its exercise was swapped or removed on another phone, or the workout is gone: show what there is.
-    if (hasCode(error, 'exercise_changed', 'not_found')) {
-      void client.invalidateQueries({ queryKey: queryKeys.currentWorkout });
-    }
-    reactToError(client, error);
-    throw error;
-  }
-}
-
-/**
- * The sets of a workout that are not saved yet, and how to save them. They outlive the screen for as
- * long as the app is open, and are sent again when the workout is opened, the connection returns or
- * the page becomes visible.
- */
-export function usePendingSets(workoutId: string) {
-  const client = useQueryClient();
-  const { id: personId } = usePerson();
-  const [left, keep] = useUnsavedWork<PendingSets>(`sets/${personId}/${workoutId}`);
-  const [sets] = useState(() => {
-    if (left) return left;
-    const created = new PendingSets((pending) => sendSet(client, workoutId, pending));
-    // For good, not only while the screen is there: an answer can come after someone left it.
-    created.subscribe(() => keep(created.isEmpty ? undefined : created));
-    return created;
-  });
-  const { pending, states } = useSyncExternalStore(sets.subscribe, sets.read);
-  const signIn = useSignInNumber();
-
-  useEffect(() => sets.resume(signIn), [sets, signIn]);
-  useEffect(() => {
-    const online = () => sets.retryAll();
-    const visible = () => document.visibilityState === 'visible' && sets.retryAll();
-    window.addEventListener('online', online);
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      window.removeEventListener('online', online);
-      document.removeEventListener('visibilitychange', visible);
-    };
-  }, [sets]);
-
-  return {
-    pending,
-    states,
-    save: (set: LoggedSet) => sets.save(set),
-    remove: (set: LoggedSet) => sets.remove(set),
-    retry: (id: string) => sets.retry(id),
-    retryAll: () => sets.retryAll(),
-    drop: (isDropped: (set: LoggedSet) => boolean) => sets.drop(isDropped),
-    run: <Result,>(change: () => Promise<Result>) => sets.run(change),
-    /** What is unsaved at this moment, for a change that waited in the queue. */
-    isEmpty: () => sets.isEmpty,
-  };
-}
-export type Saving = ReturnType<typeof usePendingSets>;
-
 // What the workout looks like with them
 
 /** Whether the exercise of a set is no longer where it was logged, so that it cannot be saved there. */
@@ -224,7 +187,10 @@ export function strayOf({ blocks }: Pick<WorkoutView, 'blocks'>, { set, deleted 
 }
 
 /** The workout as it will be once everything is saved. A stray is in none of its exercises. */
-export function withPending(workout: WorkoutView, pending: PendingSet[]): WorkoutView {
+export function withPending<Workout extends Pick<WorkoutView, 'blocks'>>(
+  workout: Workout,
+  pending: PendingSet[],
+): Workout {
   if (pending.length === 0) return workout;
   const mine = pending.filter((one) => !strayOf(workout, one));
   return {

@@ -7,13 +7,15 @@ import type { EndWorkout } from './useEndWorkout';
 
 interface DiscardSheetProps {
   workout: WorkoutView;
+  /** Sets that wait for a decision and are in none of its exercises. */
+  strays: number;
   discard: EndWorkout['discard'];
   onClose: () => void;
 }
 
-export function DiscardSheet({ workout, discard, onClose }: DiscardSheetProps) {
+export function DiscardSheet({ workout, strays, discard, onClose }: DiscardSheetProps) {
   const { t } = useTranslation();
-  const count = workout.blocks.reduce((sum, { sets }) => sum + sets.length, 0);
+  const count = workout.blocks.reduce((sum, { sets }) => sum + sets.length, strays);
   return (
     <Sheet title={t('discard.title')} onClose={onClose}>
       <p>

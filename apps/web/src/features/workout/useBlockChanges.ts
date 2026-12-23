@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { AddBlockInput, MoveBlockInput, SwapInput, WorkoutView } from '@topgym/shared';
 import { useRef, useState } from 'react';
 import { api, queries, queryKeys, type Method } from '../../api';
-import type { Saving } from './pendingSets';
+import type { Saving } from './personSets';
 import { storeWorkout } from './storeWorkout';
 
 interface Change {

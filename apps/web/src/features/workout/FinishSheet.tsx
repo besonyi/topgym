@@ -4,7 +4,8 @@ import { hasCode } from '../../api';
 import { Button } from '../../components/Button';
 import { ErrorNotice } from '../../components/Notice';
 import { Sheet } from '../../components/Sheet';
-import { strayOf, type Saving } from './pendingSets';
+import { strayOf } from './pendingSets';
+import type { Saving } from './personSets';
 import { setsLeft } from './progress';
 import { NotAllSaved, type EndWorkout } from './useEndWorkout';
 
