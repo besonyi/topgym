@@ -23,6 +23,8 @@ export const testConfig: Config = {
   webOrigin: 'http://localhost:5174',
   signInDays: 180,
   trustProxy: false,
+  host: '127.0.0.1',
+  port: 3001,
 };
 
 export const TEST_PASSWORD = 'correct horse battery';
